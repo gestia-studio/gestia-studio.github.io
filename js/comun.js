@@ -90,6 +90,9 @@
   // ---------- enlaces ----------
   G.urlPublica = function (slug) { return new URL('./?n=' + encodeURIComponent(slug), location.href).href; };
   G.urlPanel = function (slug) { return new URL('./panel.html?n=' + encodeURIComponent(slug), location.href).href; };
+  G.urlPedido = function (slug, id, token) {
+    return new URL('./pedido.html?n=' + encodeURIComponent(slug) + '&p=' + encodeURIComponent(id) + '&t=' + encodeURIComponent(token), location.href).href;
+  };
   G.waLink = function (numero, texto) {
     return 'https://wa.me/' + String(numero || '').replace(/\D/g, '') + (texto ? '?text=' + encodeURIComponent(texto) : '');
   };
@@ -140,6 +143,36 @@
     });
   };
 
+  /** Foto (achicada) o PDF como {nombre, tipo, base64, vista}. Para comprobantes y referencias. */
+  G.leerArchivo = function (archivo, max) {
+    if (archivo && /^image\//.test(archivo.type) && !/heic|heif/i.test(archivo.type)) return G.leerImagen(archivo, max || 1600);
+    return new Promise(function (ok, mal) {
+      if (!archivo) return mal(new Error('Elige un archivo.'));
+      var tipo = archivo.type || '';
+      if (!/^application\/pdf$|^image\/(heic|heif)$/i.test(tipo)) return mal(new Error('Usa una foto (JPG o PNG) o un PDF.'));
+      if (archivo.size > 8 * 1024 * 1024) return mal(new Error('El archivo es muy grande (máximo 8 MB).'));
+      var fr = new FileReader();
+      fr.onload = function () { ok({ nombre: archivo.name, tipo: /heif/i.test(tipo) ? 'image/heic' : tipo, base64: String(fr.result).split(',')[1], vista: '' }); };
+      fr.onerror = function () { mal(new Error('No pude leer el archivo.')); };
+      fr.readAsDataURL(archivo);
+    });
+  };
+
+  var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  G.MESES = MESES;
+  /** '2027-01-03' → 'domingo 3 de enero' */
+  G.fechaLarga = function (s) {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(s || '')) return s || '';
+    var d = new Date(s.slice(0, 10) + 'T12:00:00');
+    return DIAS[d.getDay()] + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()];
+  };
+  G.sumarDias = function (s, n) {
+    var d = new Date(s.slice(0, 10) + 'T12:00:00');
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+
   G.fechaCorta = function (s) {
     if (!/^\d{4}-\d{2}-\d{2}/.test(s || '')) return s || '—';
     var m = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -149,12 +182,13 @@
 
   // ---------- modal ----------
   G.modal = {
-    abrir: function (html) {
+    /** sinFoco: no poner el cursor en el primer campo (cuando el formulario no es lo primero del modal). */
+    abrir: function (html, sinFoco) {
       var m = G.$('modal');
       G.$('modalCuerpo').innerHTML = html;
       G.mostrar(m, true);
       m.scrollTop = 0;
-      var f = m.querySelector('input:not([type=hidden]):not([readonly]), textarea, select');
+      var f = sinFoco ? null : m.querySelector('input:not([type=hidden]):not([type=file]):not([readonly]), textarea, select');
       if (f && window.matchMedia('(min-width: 700px)').matches) f.focus();
     },
     cerrar: function () { G.mostrar('modal', false); G.$('modalCuerpo').innerHTML = ''; }

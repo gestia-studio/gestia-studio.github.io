@@ -25,6 +25,14 @@
     }
     $('contacto').innerHTML = contacto;
 
+    G.mostrar('vistaNegocio', true);
+    G.mostrar('pie', true);
+    if (r.estado === 'abierto' && r.catalogo && G.tienda) {
+      G.mostrar('estadoCaja', false);
+      G.tienda.iniciar(r, slug);
+      return;
+    }
+
     var caja;
     if (r.estado === 'abierto') {
       // El catálogo y el formulario de pedido llegan con la plantilla (Fase 2).
@@ -36,8 +44,6 @@
       caja = '<div class="icono">🔒</div><h2>Página no disponible</h2><p class="muted">' + esc(r.mensaje) + '</p>';
     }
     $('estadoCaja').innerHTML = caja;
-    G.mostrar('vistaNegocio', true);
-    G.mostrar('pie', true);
   }
 
   if (!slug) {

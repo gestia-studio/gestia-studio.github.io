@@ -245,6 +245,39 @@
   }
 
   // ---------- detalle de un negocio ----------
+  /** Trae catálogo, pedidos y ajustes desde la planilla del sistema de las galletas (solo la lee). */
+  function importar(n) {
+    G.modal.abrir('<h2>Importar desde el sistema de las galletas</h2>' +
+      '<p class="muted">Trae a <b>' + esc(n.nombre) + '</b> los ajustes, temporadas, productos (con sus fotos), opciones y pedidos de la planilla "Galletera – Pedidos". La planilla de origen no se cambia.</p>' +
+      '<ol class="pasos-lista"><li>Cierra el formulario antiguo para que no entren pedidos mientras tanto.</li>' +
+      '<li>En Drive, comparte la planilla con la <b>cuenta de Gestia Studio</b> (la del motor) como <b>lector</b>.</li>' +
+      '<li>Pega aquí su enlace e importa. Solo funciona en un negocio sin productos ni pedidos.</li></ol>' +
+      '<form id="formImportar"><label class="campo"><span>Enlace de la planilla</span><input type="url" id="iUrl" placeholder="https://docs.google.com/spreadsheets/d/…" required></label>' +
+      '<div id="iError" class="alerta error oculto"></div>' +
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="iVolver">Volver</button><button class="btn" id="iImportar">Importar</button></div></form>');
+    $('iVolver').onclick = function () { abrirDetalle(n.slug); };
+    $('formImportar').onsubmit = function (ev) {
+      ev.preventDefault();
+      G.mostrar('iError', false);
+      var listo = G.ocupado($('iImportar'), 'Importando… (puede tardar un minuto)');
+      llamar('estudio.importar', { slug: n.slug, url: $('iUrl').value }).then(function (r) {
+        listo();
+        var s = r.resumen;
+        G.modal.abrir('<h2>Listo ✓</h2><p>Se importaron <b>' + s.productos + '</b> productos, <b>' + s.categorias + '</b> categorías, <b>' + s.opciones +
+          '</b> opciones y <b>' + s.pedidos + '</b> pedidos (' + s.fotos + ' fotos copiadas).</p>' +
+          (r.avisos.length ? '<div class="alerta aviso"><ul>' + r.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>' : '') +
+          '<p class="muted">Revisa el catálogo y los ajustes desde "Entrar a su panel". Los comprobantes antiguos quedan como enlaces a su Drive original.</p>' +
+          '<div class="acciones" style="justify-content:flex-end"><button class="btn" id="iFin">Volver al negocio</button></div>');
+        $('iFin').onclick = function () { recargar().then(function () { abrirDetalle(n.slug); }); };
+      }).catch(function (e) {
+        listo();
+        if (e.codigo === 'sesion') return manejar(e);
+        $('iError').textContent = e.message;
+        G.mostrar('iError', true);
+      });
+    };
+  }
+
   function buscarNegocio(slug) { return D.negocios.filter(function (x) { return x.slug === slug; })[0]; }
 
   function abrirDetalle(slug) {
@@ -269,6 +302,7 @@
       '<button class="btn sec chico" id="dClave">Cambiar clave del dueño</button>' +
       '<button class="btn sec chico" id="dMensaje">Mensaje con accesos</button>' +
       (n.dueno_email ? '<button class="btn sec chico" id="dCompartir">Compartir planilla (lectura)</button>' : '') +
+      (n.plantilla === 'catalogo' ? '<button class="btn sec chico" id="dImportar">Importar desde galletas</button>' : '') +
       (n.estado === 'activo' ? '<button class="btn peligro chico" id="dPausar">Pausar</button>' : '<button class="btn chico" id="dPausar">Reactivar</button>') +
       '</div>' +
       '<hr class="separador"><h3>Dueño y cobro</h3><form id="formEditar">' +
@@ -315,6 +349,8 @@
         }).catch(function (e) { listo(); manejar(e); });
       };
     }
+
+    if ($('dImportar')) $('dImportar').onclick = function () { importar(n); };
 
     $('dPausar').onclick = function () {
       var pausar = n.estado === 'activo';

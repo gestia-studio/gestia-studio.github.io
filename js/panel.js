@@ -82,6 +82,8 @@
     }).catch(manejar);
   }
 
+  function esCatalogo() { return D && D.negocio.plantilla === 'catalogo' && !!G.panelCatalogo; }
+
   function pintar() {
     var a = D.ajustes;
     G.aplicarColores(a.color_principal);
@@ -90,14 +92,19 @@
     $('barNombre').textContent = a.negocio_nombre;
     $('btnVerPagina').href = G.urlPublica(slug);
     G.mostrar('avisoSoporte', !!D.soporte);
+    document.querySelectorAll('#pestanas [data-p=pedidos], #pestanas [data-p=catalogo]').forEach(function (b) { G.mostrar(b, esCatalogo()); });
+    G.mostrar('inicioViene', !esCatalogo());
     pintarInicio();
     pintarAjustes();
+    if (esCatalogo()) G.panelCatalogo.pintar();
   }
 
   // ---------- pestañas ----------
   function irA(p) {
     document.querySelectorAll('#pestanas button').forEach(function (b) { b.classList.toggle('activa', b.getAttribute('data-p') === p); });
-    ['inicio', 'ajustes'].forEach(function (x) { G.mostrar('p-' + x, x === p); });
+    ['inicio', 'pedidos', 'catalogo', 'ajustes'].forEach(function (x) { G.mostrar('p-' + x, x === p); });
+    // Pedidos usa todo el ancho; el resto, una columna cómoda de leer.
+    document.querySelector('main.contenido').classList.toggle('angosto', p !== 'pedidos');
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('#pestanas button').forEach(function (b) { b.onclick = function () { irA(b.getAttribute('data-p')); }; });
@@ -202,6 +209,7 @@
       abierto: $('ajAbierto').checked,
       mensaje_cerrado: $('ajCerrado').value
     };
+    if (esCatalogo()) Object.assign(datos, G.panelCatalogo.datosAjustes());
     var listo = G.ocupado($('btnGuardar'), 'Guardando…');
     llamar('panel.guardarAjustes', datos).then(function (r) {
       listo();
@@ -210,7 +218,11 @@
       G.toast(r.cambiados.length ? 'Cambios guardados ✓' : 'No había cambios');
     }).catch(function (e) {
       listo();
-      if (e.codigo === 'validacion') { $('ajError').textContent = e.message; G.mostrar('ajError', true); }
+      if (e.codigo === 'validacion') {
+        $('ajError').innerHTML = e.errores && e.errores.length > 1 ? '<ul>' + e.errores.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : esc(e.message);
+        G.mostrar('ajError', true);
+        $('ajError').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       else manejar(e);
     });
   };
@@ -242,6 +254,17 @@
       pintarVistaPrevia();
       G.toast('Logo quitado');
     }).catch(manejar);
+  };
+
+  // ---------- lo que usan las plantillas (panel-catalogo.js) ----------
+  G.panel = {
+    slug: slug,
+    llamar: llamar,
+    manejar: manejar,
+    irA: irA,
+    datos: function () { return D; },
+    avatarHtml: avatarHtml,
+    recargar: cargar
   };
 
   // ---------- arranque ----------

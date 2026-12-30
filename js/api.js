@@ -2,10 +2,11 @@
 (function () {
   var G = window.Gestia = window.Gestia || {};
 
-  function error(mensaje, codigo, detalle) {
+  function error(mensaje, codigo, detalle, errores) {
     var e = new Error(mensaje);
     e.codigo = codigo || '';
     if (detalle) e.detalle = detalle;
+    e.errores = errores || [];
     return e;
   }
 
@@ -28,7 +29,7 @@
     }).then(function (j) {
       if (!j.ok) {
         if (j.detalle) console.warn('Detalle del error:', j.detalle);
-        throw error(j.error || 'Algo falló.', j.codigo, j.detalle);
+        throw error(j.error || 'Algo falló.', j.codigo, j.detalle, j.errores);
       }
       return j;
     });

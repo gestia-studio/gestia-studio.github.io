@@ -53,6 +53,8 @@
       </div>
       <nav class="pestanas" id="pestanas">
         <button data-p="inicio" class="activa">Inicio</button>
+        <button data-p="pedidos" class="oculto">Pedidos <span class="insignia oculto" id="insigniaNuevos"></span></button>
+        <button data-p="catalogo" class="oculto">Catálogo</button>
         <button data-p="ajustes">Ajustes</button>
       </nav>
     </header>
@@ -62,6 +64,7 @@
 
       <!-- INICIO -->
       <section id="p-inicio">
+        <div id="inicioResumen"></div>
         <div class="card">
           <div style="display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap">
             <div>
@@ -88,11 +91,17 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="inicioViene">
           <h2>Lo que viene</h2>
           <p class="muted" style="margin:0">Aquí vas a ver tus pedidos, tu catálogo y las estadísticas de tu negocio. Por ahora puedes dejar lista tu marca en <a href="#" data-ir="ajustes">Ajustes</a>.</p>
         </div>
       </section>
+
+      <!-- PEDIDOS (plantilla Catálogo) -->
+      <section id="p-pedidos" class="oculto ancho-total"></section>
+
+      <!-- CATÁLOGO (plantilla Catálogo) -->
+      <section id="p-catalogo" class="oculto"></section>
 
       <!-- AJUSTES -->
       <section id="p-ajustes" class="oculto">
@@ -131,6 +140,8 @@
             </div>
           </div>
 
+          <div id="ajustesPlantilla"></div>
+
           <div class="card">
             <h2>Cuando la página está cerrada</h2>
             <label class="interruptor" style="margin-bottom:1em"><input type="checkbox" id="ajAbierto"><span>Recibiendo pedidos</span></label>
@@ -151,5 +162,6 @@
   <script src="js/comun.js"></script>
   <script src="js/api.js"></script>
   <script src="js/panel.js"></script>
+  <script src="js/panel-catalogo.js"></script>
 </body>
 </html>

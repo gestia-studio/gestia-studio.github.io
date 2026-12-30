@@ -1,0 +1,558 @@
+/* Plantilla Catálogo · la tienda de la página pública: elegir, entrega y fecha, datos y pago, listo. */
+(function () {
+  var G = window.Gestia, $ = G.$, esc = G.esc;
+  var S = null; // estado de la tienda
+
+  G.tienda = { iniciar: iniciar };
+
+  // ---------- arranque ----------
+  function iniciar(r, slug) {
+    var cat = r.catalogo;
+    S = {
+      slug: slug, m: r.negocio, cat: cat, prod: {}, lineas: [], sig: 1, paso: 'elegir',
+      entrega: { tipo: cat.entregas.length === 1 ? cat.entregas[0] : '', zona: '', direccion: '' },
+      fecha: '', mes: '', refs: [], comprobante: null, cliente: { nombre: '', telefono: '', instagram: '' }, comentario: '',
+      enviando: false, listo: null
+    };
+    cat.productos.forEach(function (p) { S.prod[p.id] = p; });
+    var necesitaEntrega = cat.pide_fecha || cat.entregas.length > 1 || cat.entregas.indexOf('despacho') >= 0;
+    S.pasos = ['elegir'].concat(necesitaEntrega ? ['entrega'] : []).concat(['datos']);
+    document.querySelector('.pub').classList.add('con-tienda');
+    G.mostrar('tienda', true);
+    pintar();
+  }
+
+  // ---------- cálculos ----------
+  function opcionesDe(p) {
+    return S.cat.opciones.filter(function (o) { return !o.productos.length || o.productos.indexOf(p.id) >= 0; });
+  }
+  function configurable(p) { return p.personalizable || opcionesDe(p).length > 0; }
+  function precioLinea(l) {
+    var p = S.prod[l.producto], precio = p.precio;
+    opcionesDe(p).forEach(function (o) {
+      var op = o.opciones.filter(function (x) { return x.valor === (l.opciones || {})[o.id]; })[0];
+      if (op) precio += op.recargo;
+    });
+    return precio;
+  }
+  function cantidadDe(id) { return S.lineas.reduce(function (s, l) { return s + (l.producto === id ? l.cantidad : 0); }, 0); }
+  function subtotal() { return S.lineas.reduce(function (s, l) { return s + l.cantidad * precioLinea(l); }, 0); }
+  function unidades() { return S.lineas.reduce(function (s, l) { return s + l.cantidad; }, 0); }
+  function capacidad() { return S.lineas.reduce(function (s, l) { return s + l.cantidad * S.prod[l.producto].capacidad; }, 0); }
+  function costoDespacho() {
+    if (S.entrega.tipo !== 'despacho') return 0;
+    var z = S.cat.zonas.filter(function (x) { return x.nombre === S.entrega.zona; })[0];
+    return z ? z.costo : 0;
+  }
+  function hayPersonalizado() { return S.lineas.some(function (l) { return S.prod[l.producto].personalizable; }); }
+  function quedan(p) { return p.stock === null ? Infinity : p.stock - cantidadDe(p.id); }
+
+  function detalleTexto(l) {
+    var p = S.prod[l.producto], partes = [];
+    opcionesDe(p).forEach(function (o) { var v = (l.opciones || {})[o.id]; if (v) partes.push(o.campo + ': ' + v); });
+    if (l.descripcion) partes.push('“' + (l.descripcion.length > 90 ? l.descripcion.slice(0, 90) + '…' : l.descripcion) + '”');
+    return partes.join(' · ');
+  }
+
+  // ---------- pintar ----------
+  function pintar() {
+    var html = misPedidosHtml();
+    if (S.paso !== 'listo') html += pasosHtml();
+    if (S.paso === 'elegir') html += elegirHtml();
+    else if (S.paso === 'entrega') html += entregaHtml();
+    else if (S.paso === 'datos') html += datosHtml();
+    else html += listoHtml();
+    $('tienda').innerHTML = html;
+    if (S.paso === 'entrega') conectarEntrega();
+    if (S.paso === 'datos') conectarDatos();
+    pintarBarra();
+  }
+
+  function misPedidosHtml() {
+    if (S.paso === 'listo') return '';
+    var lista = guardados();
+    if (!lista.length) return '';
+    return '<div class="t-mis-pedidos">Tus pedidos: ' + lista.slice(0, 3).map(function (x) {
+      return '<a href="' + esc(G.urlPedido(S.slug, x.id, x.t)) + '">' + esc(x.id) + '</a>';
+    }).join(' · ') + '</div>';
+  }
+
+  function pasosHtml() {
+    if (S.pasos.length < 2) return '';
+    var nombres = { elegir: 'Elige', entrega: 'Entrega', datos: 'Tus datos' };
+    var i = S.pasos.indexOf(S.paso);
+    return '<ol class="t-pasos">' + S.pasos.map(function (p, j) {
+      return '<li class="' + (j < i ? 'hecho' : j === i ? 'actual' : '') + '"><span>' + (j + 1) + '</span>' + nombres[p] + '</li>';
+    }).join('') + '</ol>';
+  }
+
+  function tarjeta(p) {
+    var n = cantidadDe(p.id);
+    var agotado = p.stock !== null && p.stock <= 0;
+    var chips = '';
+    if (p.unidad) chips += '<span class="chip">' + esc(p.unidad) + '</span>';
+    if (p.minimo > 1) chips += '<span class="chip">Mínimo ' + p.minimo + '</span>';
+    if (!agotado && p.stock !== null && p.stock <= 10) chips += '<span class="chip aviso">Quedan ' + p.stock + '</span>';
+    var control;
+    if (agotado) control = '<span class="chip error">Agotado</span>';
+    else if (configurable(p)) {
+      control = '<button type="button" class="btn chico" data-elegir="' + esc(p.id) + '">' + (n ? 'Agregar otro' : 'Elegir') + '</button>';
+    } else {
+      control = '<span class="contador"><button type="button" data-menos="' + esc(p.id) + '"' + (n ? '' : ' disabled') + ' aria-label="Quitar uno">−</button>' +
+        '<span>' + n + '</span><button type="button" data-mas="' + esc(p.id) + '" aria-label="Agregar uno">+</button></span>';
+    }
+    return '<article class="t-prod' + (n ? ' elegido' : '') + (agotado ? ' agotado' : '') + '">' +
+      '<div class="t-foto">' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="" loading="lazy">' : '<span>' + esc(G.inicial(p.nombre)) + '</span>') +
+      (n ? '<span class="t-cuantos">' + n + '</span>' : '') + '</div>' +
+      '<div class="t-cuerpo"><h3>' + esc(p.nombre) + '</h3>' +
+      (p.descripcion ? '<p>' + esc(p.descripcion) + '</p>' : '') +
+      (chips ? '<div class="t-chips">' + chips + '</div>' : '') +
+      '<div class="t-pie"><b class="t-precio">' + G.clp(p.precio) + '</b>' + control + '</div></div></article>';
+  }
+
+  function elegirHtml() {
+    var cat = S.cat, html = '';
+    if (!cat.productos.length) {
+      return '<div class="card pub-estado"><div class="icono">🛍️</div><h2>Muy pronto podrás pedir aquí</h2><p class="muted">Estamos preparando el catálogo.</p></div>';
+    }
+    var usadas = {};
+    cat.categorias.forEach(function (c) {
+      var ps = cat.productos.filter(function (p) { return p.categoria_id === c.id; });
+      if (!ps.length) return;
+      usadas[c.id] = true;
+      html += '<section class="t-seccion"><div class="t-seccion-cab"><h2>' + esc(c.nombre) + '</h2>' +
+        (c.hasta ? '<span class="chip marca">Hasta el ' + esc(G.fechaLarga(c.hasta)) + '</span>' : '') + '</div>' +
+        (c.descripcion ? '<p class="t-seccion-desc">' + esc(c.descripcion) + '</p>' : '') +
+        '<div class="t-productos">' + ps.map(tarjeta).join('') + '</div></section>';
+    });
+    var sueltos = cat.productos.filter(function (p) { return !usadas[p.categoria_id]; });
+    if (sueltos.length) {
+      html += '<section class="t-seccion">' + (html ? '<div class="t-seccion-cab"><h2>Siempre disponibles</h2></div>' : '') +
+        '<div class="t-productos">' + sueltos.map(tarjeta).join('') + '</div></section>';
+    }
+    if (S.lineas.length) html += carritoHtml(true);
+    return html;
+  }
+
+  function carritoHtml(editable) {
+    return '<div class="card t-carrito" id="carrito"><h2>Tu pedido</h2>' + S.lineas.map(function (l) {
+      var p = S.prod[l.producto], d = detalleTexto(l);
+      return '<div class="linea"><div><b>' + l.cantidad + ' × ' + esc(p.nombre) + '</b>' +
+        (d ? '<div class="t-detalle">' + esc(d) + '</div>' : '') +
+        (editable ? '<div class="acciones-linea">' + (configurable(p) ? '<button type="button" class="boton-texto" data-editar="' + l.key + '">Cambiar</button>' : '') +
+          '<button type="button" class="boton-texto" data-quitar="' + l.key + '">Quitar</button></div>' : '') +
+        '</div><b>' + G.clp(l.cantidad * precioLinea(l)) + '</b></div>';
+    }).join('') + '</div>';
+  }
+
+  function totalesHtml() {
+    var d = costoDespacho(), s = subtotal();
+    return '<div class="totales"><span>Productos</span><span>' + G.clp(s) + '</span>' +
+      (S.entrega.tipo === 'despacho' ? '<span>Despacho' + (S.entrega.zona ? ' a ' + esc(S.entrega.zona) : '') + '</span><span>' + (S.entrega.zona ? G.clp(d) : '—') + '</span>' : '') +
+      '<span class="total">Total</span><span class="total">' + G.clp(s + d) + '</span></div>';
+  }
+
+  // ---------- barra inferior ----------
+  function pintarBarra() {
+    var b = $('barraPedido');
+    var ver = S.paso !== 'listo' && S.lineas.length > 0;
+    G.mostrar(b, ver);
+    document.body.classList.toggle('con-barra', ver);
+    if (!ver) return;
+    var s = subtotal(), u = unidades(), min = S.cat.pedido_minimo;
+    var faltaMinimo = min > 0 && s < min;
+    var boton = S.paso === 'datos' ? 'Enviar pedido' : 'Continuar';
+    var nota = faltaMinimo ? 'Compra mínima ' + G.clp(min) : u + (u === 1 ? ' producto' : ' productos');
+    b.innerHTML = '<div><div class="bp-texto"><b>' + G.clp(s + costoDespacho()) + '</b>' + esc(nota) + '</div>' +
+      (S.paso !== 'elegir' ? '<button type="button" class="btn sec" id="bpAtras">Atrás</button>' : '') +
+      '<button type="button" class="btn" id="bpSeguir"' + (faltaMinimo || S.enviando ? ' disabled' : '') + '>' + (S.enviando ? 'Enviando…' : boton) + '</button></div>';
+    $('bpSeguir').onclick = seguir;
+    if ($('bpAtras')) $('bpAtras').onclick = atras;
+  }
+
+  function irPaso(p) {
+    S.paso = p;
+    pintar();
+    window.scrollTo({ top: p === 'elegir' ? window.scrollY : $('tienda').offsetTop - 12, behavior: 'smooth' });
+  }
+
+  function atras() {
+    leerFormulario();
+    var i = S.pasos.indexOf(S.paso);
+    if (i > 0) irPaso(S.pasos[i - 1]);
+  }
+
+  function seguir() {
+    leerFormulario();
+    var i = S.pasos.indexOf(S.paso);
+    if (S.paso === 'elegir' && !S.lineas.length) return G.toast('Elige al menos un producto', 'error');
+    if (S.paso === 'entrega') {
+      var e = errorEntrega();
+      if (e) return G.toast(e, 'error');
+    }
+    if (S.paso === 'datos') return enviar();
+    irPaso(S.pasos[i + 1]);
+  }
+
+  // ---------- elegir ----------
+  document.addEventListener('click', function (ev) {
+    if (!S) return;
+    var t = ev.target.closest('[data-mas],[data-menos],[data-elegir],[data-editar],[data-quitar],[data-mes],[data-dia],[data-quitar-ref]');
+    if (!t) return;
+    if (t.hasAttribute('data-mas')) cambiarSimple(t.getAttribute('data-mas'), 1);
+    else if (t.hasAttribute('data-menos')) cambiarSimple(t.getAttribute('data-menos'), -1);
+    else if (t.hasAttribute('data-elegir')) configurar(t.getAttribute('data-elegir'), null);
+    else if (t.hasAttribute('data-editar')) {
+      var l = S.lineas.filter(function (x) { return x.key === t.getAttribute('data-editar'); })[0];
+      if (l) configurar(l.producto, l);
+    } else if (t.hasAttribute('data-quitar')) {
+      S.lineas = S.lineas.filter(function (x) { return x.key !== t.getAttribute('data-quitar'); });
+      pintar();
+    } else if (t.hasAttribute('data-mes')) { leerFormulario(); S.mes = t.getAttribute('data-mes'); pintarCalendario(); }
+    else if (t.hasAttribute('data-dia')) { S.fecha = t.getAttribute('data-dia'); pintarCalendario(); pintarBarra(); }
+    else if (t.hasAttribute('data-quitar-ref')) { S.refs.splice(Number(t.getAttribute('data-quitar-ref')), 1); pintarRefs(); }
+  });
+
+  function cambiarSimple(id, delta) {
+    var p = S.prod[id];
+    var l = S.lineas.filter(function (x) { return x.key === 's' + id; })[0];
+    var actual = l ? l.cantidad : 0;
+    var nuevo = actual + delta;
+    if (delta > 0 && actual === 0) nuevo = p.minimo;          // el primer toque llega al mínimo
+    if (delta < 0 && nuevo < p.minimo) nuevo = 0;              // bajo el mínimo, se quita
+    if (delta > 0 && quedan(p) < nuevo - actual) return G.toast(p.stock > actual ? 'Solo quedan ' + p.stock : 'No quedan más', 'error');
+    if (!l && nuevo > 0) S.lineas.push(l = { key: 's' + id, producto: id, cantidad: 0, opciones: {}, descripcion: '' });
+    if (nuevo <= 0) S.lineas = S.lineas.filter(function (x) { return x !== l; });
+    else l.cantidad = nuevo;
+    pintar();
+  }
+
+  /** Ventana para elegir opciones (y describir, si es personalizado). linea = la que se está cambiando. */
+  function configurar(id, linea) {
+    var p = S.prod[id];
+    var ops = opcionesDe(p);
+    var sel = linea ? Object.assign({}, linea.opciones) : {};
+    var html = '<h2>' + esc(p.nombre) + '</h2><p class="muted">' + G.clp(p.precio) + (p.unidad ? ' · ' + esc(p.unidad) : '') + '</p>' +
+      (p.foto ? '<img class="t-modal-foto" src="' + esc(p.foto) + '" alt="">' : '') +
+      (p.descripcion ? '<p>' + esc(p.descripcion) + '</p>' : '') + '<form id="fConfig">';
+    ops.forEach(function (o) {
+      html += '<div class="campo"><span>' + esc(o.campo) + (o.obligatorio ? ' *' : ' <small>(opcional)</small>') + '</span>';
+      if (o.opciones.length) {
+        html += '<div class="opciones-pills">' + o.opciones.map(function (x) {
+          return '<label class="pill"><input type="radio" name="op_' + esc(o.id) + '" value="' + esc(x.valor) + '"' + (sel[o.id] === x.valor ? ' checked' : '') + '>' +
+            esc(x.valor) + (x.recargo ? ' <small>+' + G.clp(x.recargo) + '</small>' : '') + '</label>';
+        }).join('') + '</div>';
+      } else {
+        html += '<input type="text" name="op_' + esc(o.id) + '" maxlength="200" value="' + esc(sel[o.id] || '') + '">';
+      }
+      html += '</div>';
+    });
+    if (p.personalizable) {
+      html += '<label class="campo"><span>Cuéntanos qué quieres *</span><textarea name="descripcion" rows="4" maxlength="2000" placeholder="Diseño, colores, nombres, ocasión…">' +
+        esc(linea ? linea.descripcion : '') + '</textarea><small>Después, al poner tus datos, puedes subir fotos de referencia.</small></label>';
+    }
+    var cant = linea ? linea.cantidad : p.minimo;
+    html += '<div class="campo"><span>Cantidad' + (p.minimo > 1 ? ' <small>(mínimo ' + p.minimo + ')</small>' : '') + '</span>' +
+      '<span class="contador grande"><button type="button" id="cMenos">−</button><input type="number" id="cCant" min="' + p.minimo + '" value="' + cant + '" inputmode="numeric"><button type="button" id="cMas">+</button></span></div>' +
+      '<div id="cError" class="alerta error oculto"></div>' +
+      '<button class="btn ancho" id="cOk">' + (linea ? 'Guardar cambios' : 'Agregar al pedido') + ' · <span id="cTotal"></span></button></form>';
+    G.modal.abrir(html);
+
+    var f = $('fConfig');
+    function leer() {
+      var opciones = {};
+      ops.forEach(function (o) {
+        var el = o.opciones.length ? f.querySelector('input[name="op_' + o.id + '"]:checked') : f.querySelector('[name="op_' + o.id + '"]');
+        var v = el ? String(el.value || '').trim() : '';
+        if (v) opciones[o.id] = v;
+      });
+      return {
+        opciones: opciones,
+        descripcion: p.personalizable ? f.querySelector('[name=descripcion]').value.trim() : '',
+        cantidad: Math.max(0, Math.floor(Number($('cCant').value) || 0))
+      };
+    }
+    function total() {
+      var x = leer();
+      $('cTotal').textContent = G.clp(x.cantidad * precioLinea({ producto: id, opciones: x.opciones }));
+    }
+    f.addEventListener('input', total);
+    f.addEventListener('change', total);
+    $('cMenos').onclick = function () { $('cCant').value = Math.max(p.minimo, (Number($('cCant').value) || 0) - 1); total(); };
+    $('cMas').onclick = function () { $('cCant').value = (Number($('cCant').value) || 0) + 1; total(); };
+    total();
+    f.onsubmit = function (ev) {
+      ev.preventDefault();
+      var x = leer(), errores = [];
+      ops.forEach(function (o) { if (o.obligatorio && !x.opciones[o.id]) errores.push('Elige ' + o.campo.toLowerCase() + '.'); });
+      if (p.personalizable && x.descripcion.length < 10) errores.push('Cuéntanos con más detalle lo que quieres.');
+      if (x.cantidad < p.minimo) errores.push('La cantidad mínima es ' + p.minimo + '.');
+      var disponibles = quedan(p) + (linea ? linea.cantidad : 0);
+      if (x.cantidad > disponibles) errores.push(disponibles > 0 ? 'Solo quedan ' + disponibles + '.' : 'No quedan más.');
+      if (errores.length) { $('cError').textContent = errores.join(' '); G.mostrar('cError', true); return; }
+      if (linea) Object.assign(linea, x);
+      else S.lineas.push(Object.assign({ key: 'l' + (S.sig++), producto: id }, x));
+      G.modal.cerrar();
+      pintar();
+      G.toast(linea ? 'Listo ✓' : 'Agregado a tu pedido ✓');
+    };
+  }
+
+  // ---------- entrega y fecha ----------
+  function entregaHtml() {
+    var cat = S.cat, html = '';
+    if (cat.entregas.length) {
+      html += '<div class="card"><h2>¿Cómo lo recibes?</h2><div class="op-entrega">';
+      if (cat.entregas.indexOf('retiro') >= 0) {
+        html += '<label class="op-card"><input type="radio" name="entrega" value="retiro"' + (S.entrega.tipo === 'retiro' ? ' checked' : '') + '>' +
+          '<div><b>Retiro</b><div class="muted">' + esc(cat.retiro_texto || 'Te contamos dónde retirar.') + '</div></div></label>';
+      }
+      if (cat.entregas.indexOf('despacho') >= 0) {
+        var desde = Math.min.apply(null, cat.zonas.map(function (z) { return z.costo; }));
+        html += '<label class="op-card"><input type="radio" name="entrega" value="despacho"' + (S.entrega.tipo === 'despacho' ? ' checked' : '') + '>' +
+          '<div><b>Despacho</b> <span class="muted">' + (desde > 0 ? 'desde ' + G.clp(desde) : '') + '</span>' +
+          (cat.despacho_texto ? '<div class="muted">' + esc(cat.despacho_texto) + '</div>' : '') + '</div></label>';
+      }
+      html += '</div><div id="datosDespacho" class="' + (S.entrega.tipo === 'despacho' ? '' : 'oculto') + '" style="margin-top:1em">' +
+        '<label class="campo"><span>Comuna o zona</span><select id="eZona"><option value="">Elige…</option>' + cat.zonas.map(function (z) {
+          return '<option value="' + esc(z.nombre) + '"' + (S.entrega.zona === z.nombre ? ' selected' : '') + '>' + esc(z.nombre) + ' · ' + G.clp(z.costo) + '</option>';
+        }).join('') + '</select></label>' +
+        '<label class="campo"><span>Dirección</span><input type="text" id="eDireccion" maxlength="300" autocomplete="street-address" placeholder="Calle, número, depto." value="' + esc(S.entrega.direccion) + '"></label></div></div>';
+    }
+    if (cat.pide_fecha) {
+      html += '<div class="card"><h2>¿Para qué día?</h2><div id="calendario"></div></div>';
+    }
+    return html;
+  }
+
+  function conectarEntrega() {
+    document.querySelectorAll('input[name=entrega]').forEach(function (r) {
+      r.onchange = function () { S.entrega.tipo = r.value; G.mostrar('datosDespacho', r.value === 'despacho'); pintarBarra(); };
+    });
+    if ($('eZona')) $('eZona').onchange = function () { S.entrega.zona = this.value; pintarBarra(); };
+    if (S.cat.pide_fecha) pintarCalendario();
+  }
+
+  function fechaOk(d) { return d.ok && (d.libres === null || d.libres >= capacidad()); }
+
+  function pintarCalendario() {
+    var cont = $('calendario');
+    if (!cont) return;
+    var fechas = S.cat.fechas;
+    if (!fechas.length) { cont.innerHTML = '<p class="muted">No hay fechas disponibles por ahora.</p>'; return; }
+    var porFecha = {};
+    fechas.forEach(function (d) { porFecha[d.fecha] = d; });
+    if (S.fecha && !(porFecha[S.fecha] && fechaOk(porFecha[S.fecha]))) S.fecha = '';
+    var meses = [];
+    fechas.forEach(function (d) { var m = d.fecha.slice(0, 7); if (meses.indexOf(m) < 0) meses.push(m); });
+    if (!S.mes || meses.indexOf(S.mes) < 0) {
+      var primera = fechas.filter(fechaOk)[0];
+      S.mes = (S.fecha || (primera ? primera.fecha : fechas[0].fecha)).slice(0, 7);
+    }
+    var i = meses.indexOf(S.mes);
+    var p = S.mes.split('-');
+    var inicio = new Date(Number(p[0]), Number(p[1]) - 1, 1);
+    var hueco = (inicio.getDay() + 6) % 7; // semana desde el lunes
+    var diasMes = new Date(Number(p[0]), Number(p[1]), 0).getDate();
+    var html = '<div class="cal"><div class="cal-cab">' +
+      '<button type="button" ' + (i > 0 ? 'data-mes="' + meses[i - 1] + '"' : 'disabled') + ' aria-label="Mes anterior">‹</button>' +
+      '<b>' + G.MESES[Number(p[1]) - 1] + ' ' + p[0] + '</b>' +
+      '<button type="button" ' + (i < meses.length - 1 ? 'data-mes="' + meses[i + 1] + '"' : 'disabled') + ' aria-label="Mes siguiente">›</button></div>' +
+      '<div class="cal-grid">' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(function (d) { return '<span class="dsem">' + d + '</span>'; }).join('');
+    for (var k = 0; k < hueco; k++) html += '<span></span>';
+    for (var dia = 1; dia <= diasMes; dia++) {
+      var f = S.mes + '-' + String(dia).padStart(2, '0');
+      var d = porFecha[f];
+      var ok = d && fechaOk(d);
+      var titulo = !d ? '' : ok ? (d.libres !== null ? 'Quedan cupos' : 'Disponible') : d.motivo === 'sin_cupo' ? 'Sin cupo' : 'Sin entregas';
+      html += '<button type="button" class="' + (f === S.fecha ? 'sel' : '') + (d && d.motivo === 'sin_cupo' ? ' lleno' : '') + '"' +
+        (ok ? ' data-dia="' + f + '"' : ' disabled') + (titulo ? ' title="' + titulo + '"' : '') + '>' + dia + '</button>';
+    }
+    html += '</div></div><p class="cal-elegida">' + (S.fecha ? 'Entrega: <b>' + esc(G.fechaLarga(S.fecha)) + '</b>' : '<span class="muted">Toca un día disponible.</span>') + '</p>';
+    cont.innerHTML = html;
+  }
+
+  function errorEntrega() {
+    var cat = S.cat;
+    if (cat.entregas.length > 1 && !S.entrega.tipo) return 'Elige si retiras o te lo enviamos';
+    if (S.entrega.tipo === 'despacho') {
+      if (!S.entrega.zona) return 'Elige la comuna o zona de despacho';
+      if (S.entrega.direccion.trim().length < 5) return 'Escribe la dirección de despacho';
+    }
+    if (cat.pide_fecha && !S.fecha) return 'Elige el día de entrega';
+    return '';
+  }
+
+  // ---------- datos y pago ----------
+  function datosHtml() {
+    var cat = S.cat, c = S.cliente, html = '';
+    html += '<div class="card"><h2>Tus datos</h2><form id="fDatos" autocomplete="on" onsubmit="return false">' +
+      '<label class="campo"><span>Nombre *</span><input type="text" id="dNombre" maxlength="80" autocomplete="name" value="' + esc(c.nombre) + '"></label>' +
+      '<div class="dos"><label class="campo"><span>WhatsApp' + (cat.cliente.telefono === 'obligatorio' ? ' *' : '') + '</span>' +
+      '<input type="tel" id="dTelefono" autocomplete="tel" placeholder="+56 9 1234 5678" value="' + esc(c.telefono) + '"></label>' +
+      (cat.cliente.instagram !== 'no' ? '<label class="campo"><span>Instagram' + (cat.cliente.instagram === 'obligatorio' ? ' *' : '') + '</span>' +
+        '<input type="text" id="dInstagram" autocapitalize="none" placeholder="@tuusuario" value="' + esc(c.instagram) + '"></label>' : '') + '</div>' +
+      '<label class="campo"><span>¿Algo más que debamos saber?</span><textarea id="dComentario" rows="2" maxlength="1000">' + esc(S.comentario) + '</textarea></label>' +
+      '<label class="trampa" aria-hidden="true">No escribas aquí <input type="text" id="dWeb" tabindex="-1" autocomplete="off"></label></form></div>';
+
+    if (hayPersonalizado()) {
+      html += '<div class="card"><h2>Fotos de referencia <small class="muted">(opcional)</small></h2>' +
+        '<p class="muted">Si tienes ideas o ejemplos, súbelos aquí (hasta ' + cat.max_referencias + ').</p>' +
+        '<div class="refs" id="refs"></div>' +
+        '<label class="btn sec chico subir" id="btnRefs">Subir fotos<input type="file" id="dRefs" accept="image/*" multiple></label></div>';
+    }
+
+    html += carritoHtml(false).replace('<h2>Tu pedido</h2>', '<h2>Resumen</h2>').replace(/<\/div>$/, '') +
+      '<hr class="separador">' + entregaResumen() + totalesHtml() + '</div>';
+
+    if (cat.pago.texto || cat.pago.banco || cat.pago.comprobante) {
+      html += '<div class="card"><h2>Pago</h2>' + (cat.pago.texto ? '<p>' + esc(cat.pago.texto) + '</p>' : '') +
+        (cat.pago.banco ? '<div class="banco">' + esc(cat.pago.banco) + '</div><div class="acciones" style="margin:.6em 0 1em"><button type="button" class="btn sec chico" id="copiarBanco">Copiar datos</button></div>' : '');
+      if (cat.pago.comprobante) {
+        html += '<div class="campo"><span>Comprobante <small>(opcional, también puedes subirlo después)</small></span>' +
+          '<div class="acciones"><label class="btn sec chico subir">' + (S.comprobante ? 'Cambiar comprobante' : 'Subir comprobante') +
+          '<input type="file" id="dComprobante" accept="image/*,application/pdf"></label>' +
+          '<span class="muted" id="dComprobanteTxt">' + (S.comprobante ? '✓ ' + esc(S.comprobante.nombre) : '') + '</span></div></div>';
+      }
+      html += '</div>';
+    }
+    html += '<div id="dErrores" class="alerta error oculto"></div>';
+    return html;
+  }
+
+  function entregaResumen() {
+    var e = S.entrega, partes = [];
+    if (e.tipo === 'retiro') partes.push('<b>Retiro</b>' + (S.cat.retiro_texto ? ' · ' + esc(S.cat.retiro_texto) : ''));
+    else if (e.tipo === 'despacho') partes.push('<b>Despacho</b> a ' + esc(e.direccion) + ', ' + esc(e.zona));
+    else partes.push('<b>Entrega</b>: la coordinamos por WhatsApp');
+    if (S.cat.pide_fecha && S.fecha) partes.push('<b>Día</b>: ' + esc(G.fechaLarga(S.fecha)));
+    return '<div class="t-detalle" style="margin-bottom:.8em">' + partes.join('<br>') + '</div>';
+  }
+
+  function conectarDatos() {
+    if ($('copiarBanco')) $('copiarBanco').onclick = function () { G.copiar(S.cat.pago.banco, 'Datos copiados ✓'); };
+    if ($('dComprobante')) $('dComprobante').onchange = function () {
+      var f = this.files[0];
+      if (!f) return;
+      G.leerArchivo(f).then(function (a) {
+        S.comprobante = a;
+        $('dComprobanteTxt').textContent = '✓ ' + a.nombre;
+      }).catch(function (e) { G.toast(e.message, 'error'); });
+    };
+    if ($('dRefs')) {
+      pintarRefs();
+      $('dRefs').onchange = function () {
+        var archivos = Array.prototype.slice.call(this.files);
+        this.value = '';
+        archivos.slice(0, Math.max(0, S.cat.max_referencias - S.refs.length)).forEach(function (f) {
+          G.leerImagen(f, 1600).then(function (a) {
+            if (S.refs.length < S.cat.max_referencias) { S.refs.push(a); pintarRefs(); }
+          }).catch(function (e) { G.toast(e.message, 'error'); });
+        });
+      };
+    }
+  }
+
+  function pintarRefs() {
+    if (!$('refs')) return;
+    $('refs').innerHTML = S.refs.map(function (a, i) {
+      return '<div class="ref"><img src="' + esc(a.vista) + '" alt=""><button type="button" data-quitar-ref="' + i + '" aria-label="Quitar">×</button></div>';
+    }).join('');
+    G.mostrar('btnRefs', S.refs.length < S.cat.max_referencias);
+  }
+
+  function leerFormulario() {
+    if ($('eDireccion')) S.entrega.direccion = $('eDireccion').value;
+    if ($('dNombre')) {
+      S.cliente.nombre = $('dNombre').value;
+      S.cliente.telefono = $('dTelefono').value;
+      if ($('dInstagram')) S.cliente.instagram = $('dInstagram').value;
+      S.comentario = $('dComentario').value;
+    }
+  }
+
+  function enviar() {
+    if (S.enviando) return;
+    var c = S.cliente, cat = S.cat, errores = [];
+    if (c.nombre.trim().length < 2) errores.push('Escribe tu nombre.');
+    if (cat.cliente.telefono === 'obligatorio' && !c.telefono.trim()) errores.push('Escribe tu WhatsApp.');
+    if (cat.cliente.instagram === 'obligatorio' && !c.instagram.trim()) errores.push('Escribe tu Instagram.');
+    if (errores.length) return mostrarErrores(errores);
+    G.mostrar('dErrores', false);
+    var datos = {
+      items: S.lineas.map(function (l) { return { producto: l.producto, cantidad: l.cantidad, opciones: l.opciones, descripcion: l.descripcion }; }),
+      entrega: S.entrega, fecha: S.fecha, cliente: c, comentario: S.comentario, web: $('dWeb') ? $('dWeb').value : '',
+      archivos: {
+        comprobante: S.comprobante ? { nombre: S.comprobante.nombre, tipo: S.comprobante.tipo, base64: S.comprobante.base64 } : null,
+        referencias: hayPersonalizado() ? S.refs.map(function (a) { return { nombre: a.nombre, tipo: a.tipo, base64: a.base64 }; }) : []
+      }
+    };
+    S.enviando = true;
+    pintarBarra();
+    G.api('publico.pedir', datos, { n: S.slug }).then(function (r) {
+      S.enviando = false;
+      S.listo = r;
+      guardar(r);
+      S.paso = 'listo';
+      pintar();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }).catch(function (e) {
+      S.enviando = false;
+      pintarBarra();
+      mostrarErrores(e.errores && e.errores.length ? e.errores : [e.message]);
+    });
+  }
+
+  function mostrarErrores(lista) {
+    var el = $('dErrores');
+    el.innerHTML = lista.length > 1 ? '<ul>' + lista.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : esc(lista[0]);
+    G.mostrar(el, true);
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // ---------- listo ----------
+  function mensajeWhatsapp(r, url) {
+    var p = r.pedido;
+    var lineas = p.items.map(function (it) {
+      var d = it.detalle ? Object.keys(it.detalle.opciones || {}).map(function (k) { return it.detalle.opciones[k]; }).join(', ') : '';
+      return '• ' + it.cantidad + ' × ' + it.nombre + (d ? ' (' + d + ')' : '');
+    });
+    var entrega = p.entrega === 'despacho' ? 'Despacho a ' + p.zona : p.entrega === 'retiro' ? 'Retiro' : 'Por coordinar';
+    return '¡Hola ' + (S.m.nombre || '') + '! Acabo de hacer el pedido ' + p.id + ' 🛍️\n' + lineas.join('\n') +
+      '\nTotal: ' + G.clp(p.total) + '\nEntrega: ' + entrega + (p.fecha_entrega ? ' · ' + G.fechaLarga(p.fecha_entrega) : '') +
+      '\nMi pedido: ' + url;
+  }
+
+  function listoHtml() {
+    var r = S.listo, p = r.pedido, m = S.m;
+    var url = G.urlPedido(S.slug, p.id, r.token);
+    var msg = mensajeWhatsapp(r, url);
+    var contacto = m.whatsapp
+      ? '<a class="btn wa ancho" target="_blank" rel="noopener" href="' + esc(G.waLink(m.whatsapp, msg)) + '">Avisar por WhatsApp</a>'
+      : m.instagram ? '<div class="acciones" style="justify-content:center"><button type="button" class="btn" id="lCopiarMsg">Copiar mensaje</button>' +
+        '<a class="btn sec" target="_blank" rel="noopener" href="https://ig.me/m/' + esc(m.instagram) + '">Abrir Instagram</a></div>' : '';
+    var html = '<div class="card t-listo"><div class="icono">✅</div><h2>¡Pedido recibido!</h2>' +
+      '<p>Tu número de pedido es <b>' + esc(p.id) + '</b>. Total: <b>' + G.clp(p.total) + '</b>.</p>' +
+      (contacto ? '<p class="muted">Para terminar, avísale a ' + esc(m.nombre || 'la tienda') + ':</p>' + contacto : '') +
+      '<hr class="separador"><p class="muted">Con este enlace puedes ver cómo va tu pedido' + (S.cat.pago.comprobante && !p.comprobantes ? ' y subir el comprobante de pago' : '') + ':</p>' +
+      '<div class="acciones" style="justify-content:center"><a class="btn sec" href="' + esc(url) + '">Ver mi pedido</a>' +
+      '<button type="button" class="btn sec" id="lCopiar">Copiar enlace</button></div>' +
+      '<p style="margin-top:1.4em"><button type="button" class="boton-texto" id="lOtro">Hacer otro pedido</button></p></div>';
+    setTimeout(function () {
+      if ($('lCopiar')) $('lCopiar').onclick = function () { G.copiar(url, 'Enlace copiado ✓'); };
+      if ($('lCopiarMsg')) $('lCopiarMsg').onclick = function () { G.copiar(msg, 'Mensaje copiado ✓'); };
+      if ($('lOtro')) $('lOtro').onclick = function () { location.reload(); };
+    });
+    return html;
+  }
+
+  // ---------- pedidos guardados en este teléfono ----------
+  function guardados() {
+    try { return JSON.parse(localStorage.getItem('gestia:pedidos:' + S.slug) || '[]'); } catch (e) { return []; }
+  }
+  function guardar(r) {
+    var lista = guardados().filter(function (x) { return x.id !== r.pedido.id; });
+    lista.unshift({ id: r.pedido.id, t: r.token, fecha: r.pedido.fecha_entrega || '' });
+    try { localStorage.setItem('gestia:pedidos:' + S.slug, JSON.stringify(lista.slice(0, 5))); } catch (e) { }
+  }
+})();
