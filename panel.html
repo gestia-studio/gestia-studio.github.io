@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Panel · Gestia Studio</title>
+  <link rel="stylesheet" href="css/gestia.css">
+</head>
+<body>
+  <div id="cargando" class="spinner"></div>
+  <div id="errorGeneral" class="acceso oculto"><div class="alerta error" id="errorTexto"></div></div>
+
+  <!-- Entrar con la clave -->
+  <section id="vistaAcceso" class="acceso oculto">
+    <div class="card">
+      <div class="acceso-cab">
+        <img id="accLogo" class="oculto" alt="">
+        <div id="accInicial" class="avatar oculto" style="width:76px;height:76px;font-size:2rem;margin:0 auto"></div>
+        <h1 id="accNombre" style="margin-top:.5em">Tu panel</h1>
+        <p class="muted">Entra con la clave de tu negocio</p>
+      </div>
+      <form id="formAcceso">
+        <label class="campo"><span>Clave</span><input type="password" id="accClave" autocomplete="current-password" required></label>
+        <div id="accError" class="alerta error oculto"></div>
+        <button class="btn ancho" id="btnEntrar">Entrar</button>
+      </form>
+      <p class="muted centro chico" style="margin:1.2em 0 0">¿Olvidaste tu clave? Escríbele a Gestia Studio y te damos una nueva.</p>
+    </div>
+  </section>
+
+  <!-- Cuenta pausada -->
+  <section id="vistaPausado" class="acceso oculto">
+    <div class="card centro">
+      <div style="font-size:2.4rem">⏸️</div>
+      <h2>Tu cuenta está pausada</h2>
+      <p class="muted">Escríbele a Gestia Studio para reactivarla. Tus datos siguen guardados.</p>
+      <button class="btn sec" id="btnSalirPausado">Salir</button>
+    </div>
+  </section>
+
+  <!-- Panel -->
+  <div id="vistaPanel" class="oculto">
+    <header class="barra">
+      <div class="barra-dentro">
+        <div class="marca-negocio">
+          <span id="barAvatar"></span>
+          <b id="barNombre"></b>
+        </div>
+        <div class="espacio"></div>
+        <a class="btn sec chico" id="btnVerPagina" target="_blank" rel="noopener">Mi página ↗</a>
+        <button class="btn sec chico" id="btnSalir">Salir</button>
+      </div>
+      <nav class="pestanas" id="pestanas">
+        <button data-p="inicio" class="activa">Inicio</button>
+        <button data-p="ajustes">Ajustes</button>
+      </nav>
+    </header>
+
+    <main class="contenido angosto">
+      <div id="avisoSoporte" class="alerta aviso oculto">Estás en este panel como <b>Gestia Studio</b> (modo soporte). Los cambios quedan en el historial a nombre de Gestia Studio.</div>
+
+      <!-- INICIO -->
+      <section id="p-inicio">
+        <div class="card">
+          <div style="display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap">
+            <div>
+              <h2 style="margin:0">Tu página</h2>
+              <p class="muted" style="margin:0" id="estadoTexto"></p>
+            </div>
+            <label class="interruptor"><input type="checkbox" id="inicioAbierto"><span id="inicioAbiertoTxt"></span></label>
+          </div>
+          <hr class="separador">
+          <div class="detalle-enlaces">
+            <div>
+              <span class="etiqueta">Enlace para tus clientes</span>
+              <div class="enlace-caja" style="margin:.4em 0 .8em">
+                <input type="text" id="enlacePublico" readonly>
+                <button class="btn chico" id="btnCopiarEnlace">Copiar</button>
+              </div>
+              <p class="muted chico">Ponlo en tu bio de Instagram, en tu estado de WhatsApp o imprime el QR para tu local.</p>
+              <div class="acciones">
+                <a class="btn wa chico" id="btnCompartirWa" target="_blank" rel="noopener">Compartir por WhatsApp</a>
+                <a class="btn sec chico" id="btnBajarQr">Descargar QR</a>
+              </div>
+            </div>
+            <div class="qr-caja"><img id="qrPublico" class="qr" alt="Código QR de tu página"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Lo que viene</h2>
+          <p class="muted" style="margin:0">Aquí vas a ver tus pedidos, tu catálogo y las estadísticas de tu negocio. Por ahora puedes dejar lista tu marca en <a href="#" data-ir="ajustes">Ajustes</a>.</p>
+        </div>
+      </section>
+
+      <!-- AJUSTES -->
+      <section id="p-ajustes" class="oculto">
+        <form id="formAjustes">
+          <div class="card">
+            <h2>Tu marca</h2>
+            <div class="logo-editor" style="margin-bottom:1em">
+              <span id="ajLogoVista"></span>
+              <div class="acciones">
+                <label class="btn sec chico subir">Subir logo<input type="file" id="ajLogo" accept="image/*"></label>
+                <button type="button" class="btn peligro chico oculto" id="btnQuitarLogo">Quitar</button>
+              </div>
+            </div>
+            <label class="campo"><span>Nombre del negocio</span><input type="text" id="ajNombre" maxlength="80" required></label>
+            <label class="campo"><span>Bienvenida</span><textarea id="ajBienvenida" maxlength="600" rows="3" placeholder="Ej: Paltas Hass directo del campo 🥑 Pedidos hasta el jueves, reparto el sábado."></textarea></label>
+          </div>
+
+          <div class="card">
+            <h2>Contacto</h2>
+            <div class="dos">
+              <label class="campo"><span>WhatsApp</span><input type="tel" id="ajWhatsapp" placeholder="+56 9 1234 5678"><small>Tus clientes te escriben aquí.</small></label>
+              <label class="campo"><span>Instagram</span><input type="text" id="ajInstagram" placeholder="@tunegocio" autocapitalize="none"></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Colores</h2>
+            <div class="dos">
+              <div class="campo"><span class="etiqueta">Color principal</span><div class="colores" id="colPrincipal"></div></div>
+              <div class="campo"><span class="etiqueta">Fondo</span><div class="colores" id="colFondo"></div></div>
+            </div>
+            <div class="vista-previa" id="vistaPrevia">
+              <div class="vp-logo" id="vpLogo"></div>
+              <div class="vp-nombre" id="vpNombre"></div>
+              <span class="btn chico" id="vpBoton">Hacer mi pedido</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Cuando la página está cerrada</h2>
+            <label class="interruptor" style="margin-bottom:1em"><input type="checkbox" id="ajAbierto"><span>Recibiendo pedidos</span></label>
+            <label class="campo"><span>Mensaje para tus clientes cuando cierras</span><textarea id="ajCerrado" maxlength="400" rows="2"></textarea></label>
+          </div>
+
+          <div id="ajError" class="alerta error oculto"></div>
+          <div class="guardar-barra"><button class="btn" id="btnGuardar">Guardar cambios</button></div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal oculto"><div class="modal-caja"><button class="modal-cerrar" id="modalCerrar" aria-label="Cerrar">×</button><div id="modalCuerpo"></div></div></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/comun.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/panel.js"></script>
+</body>
+</html>

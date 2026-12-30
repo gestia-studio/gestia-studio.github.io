@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Estudio · Gestia Studio</title>
+  <link rel="stylesheet" href="css/gestia.css">
+</head>
+<body>
+  <div id="cargando" class="spinner"></div>
+  <div id="errorGeneral" class="acceso oculto"><div class="alerta error" id="errorTexto"></div></div>
+
+  <!-- Primera vez: crear la clave con el código de instalación -->
+  <section id="vistaConfigurar" class="acceso oculto">
+    <div class="card">
+      <div class="acceso-cab">
+        <div class="gestia-logo"><i></i>Gestia <small>studio</small></div>
+        <h1 style="margin-top:.6em">Bienvenido a tu Estudio</h1>
+        <p class="muted">Primera vez: escribe el código que mostró <code>instalar()</code> en el registro de Apps Script y crea tu clave.</p>
+      </div>
+      <form id="formConfigurar">
+        <label class="campo"><span>Código de instalación</span><input type="text" id="cfgCodigo" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" required></label>
+        <label class="campo"><span>Tu clave del Estudio</span><input type="password" id="cfgClave" autocomplete="new-password" minlength="6" required><small>Mínimo 6 caracteres. Usa una que no uses en otro lado.</small></label>
+        <label class="campo"><span>Repite la clave</span><input type="password" id="cfgClave2" autocomplete="new-password" required></label>
+        <div id="cfgError" class="alerta error oculto"></div>
+        <button class="btn ancho" id="btnConfigurar">Crear mi clave</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Entrar -->
+  <section id="vistaAcceso" class="acceso oculto">
+    <div class="card">
+      <div class="acceso-cab">
+        <div class="gestia-logo"><i></i>Gestia <small>studio</small></div>
+        <h1 style="margin-top:.6em">Estudio</h1>
+      </div>
+      <form id="formAcceso">
+        <label class="campo"><span>Clave</span><input type="password" id="accClave" autocomplete="current-password" required></label>
+        <div id="accError" class="alerta error oculto"></div>
+        <button class="btn ancho" id="btnEntrar">Entrar</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Estudio -->
+  <div id="vistaEstudio" class="oculto">
+    <header class="barra">
+      <div class="barra-dentro">
+        <span class="gestia-logo"><i></i>Gestia <small>estudio</small></span>
+        <div class="espacio"></div>
+        <button class="btn sec chico" id="btnMiClave">Mi clave</button>
+        <button class="btn sec chico" id="btnSalir">Salir</button>
+      </div>
+    </header>
+    <main class="contenido">
+      <div class="kpis" id="kpis"></div>
+      <div class="herramientas">
+        <input type="text" id="buscar" placeholder="Buscar negocio, dueño o dirección">
+        <select id="filtroEstado" style="max-width:180px">
+          <option value="">Todos</option>
+          <option value="activo">Activos</option>
+          <option value="pausado">Pausados</option>
+        </select>
+        <div class="espacio"></div>
+        <button class="btn" id="btnNuevo">+ Nuevo negocio</button>
+      </div>
+      <div id="lista" class="lista-negocios"></div>
+    </main>
+  </div>
+
+  <div id="modal" class="modal oculto"><div class="modal-caja"><button class="modal-cerrar" id="modalCerrar" aria-label="Cerrar">×</button><div id="modalCuerpo"></div></div></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/comun.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/estudio.js"></script>
+</body>
+</html>

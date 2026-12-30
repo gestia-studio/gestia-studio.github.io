@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestia Studio</title>
+  <meta name="description" content="Páginas de pedidos y reservas para pequeños negocios.">
+  <link rel="stylesheet" href="css/gestia.css">
+</head>
+<body class="publico">
+  <main class="pub">
+    <div id="cargando" class="spinner"></div>
+
+    <!-- Página de un negocio (?n=direccion) -->
+    <section id="vistaNegocio" class="oculto">
+      <header class="pub-cab">
+        <img id="logo" class="pub-logo oculto" alt="">
+        <div id="inicial" class="pub-inicial oculto"></div>
+        <h1 id="nombre"></h1>
+        <p id="bienvenida" class="pub-bienvenida"></p>
+        <div id="contacto" class="pub-contacto"></div>
+      </header>
+      <div id="estadoCaja" class="card pub-estado"></div>
+    </section>
+
+    <!-- Sin negocio: presentación mínima de Gestia Studio -->
+    <section id="vistaGestia" class="gestia-portada oculto">
+      <div class="gestia-logo"><i></i>Gestia <small>studio</small></div>
+      <h1>Tu negocio, con su propia página de pedidos</h1>
+      <p class="muted">Pedidos, reservas y encargos para emprendimientos y pymes, con un panel simple para gestionarlos y WhatsApp para conversar con tus clientes.</p>
+    </section>
+
+    <div id="errorGeneral" class="alerta error oculto"></div>
+  </main>
+  <footer id="pie" class="pub-pie oculto">Página hecha con <a href="./">Gestia Studio</a></footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/comun.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/publico.js"></script>
+</body>
+</html>
