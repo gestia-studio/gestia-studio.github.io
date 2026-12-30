@@ -113,7 +113,7 @@
       { n: r.activos, t: 'Negocios activos' },
       { n: r.pausados, t: 'Pausados' },
       { n: G.clp(r.mensual), t: 'Mensualidades activas' }
-    ].map(function (k) { return '<div class="kpi"><b>' + esc(k.n) + '</b><span>' + esc(k.t) + '</span></div>'; }).join('');
+    ].concat(r.ejemplos ? [{ n: r.ejemplos, t: r.ejemplos === 1 ? 'Tienda de ejemplo' : 'Tiendas de ejemplo' }] : []).map(function (k) { return '<div class="kpi"><b>' + esc(k.n) + '</b><span>' + esc(k.t) + '</span></div>'; }).join('');
     pintarLista();
   }
 
@@ -131,9 +131,9 @@
     }
     $('lista').innerHTML = lista.length ? lista.map(function (n) {
       return '<button class="negocio-fila" data-slug="' + esc(n.slug) + '">' +
-        '<div><div class="nf-titulo">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span></div>' +
+        '<div><div class="nf-titulo">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span>' + (n.demo ? ' <span class="chip azul">Ejemplo</span>' : '') + '</div>' +
         '<div class="nf-meta">/' + esc(n.slug) + (n.dueno_nombre ? ' · ' + esc(n.dueno_nombre) : '') + '</div></div>' +
-        '<div class="nf-der"><b>' + G.clp(n.mensualidad) + '</b>/mes<br>' +
+        '<div class="nf-der">' + (n.demo ? '<b>Para mostrar</b>' : '<b>' + G.clp(n.mensualidad) + '</b>/mes') + '<br>' +
         (n.ultimo_ingreso ? 'Entró ' + esc(G.fechaCorta(n.ultimo_ingreso)) : 'Aún no entra al panel') + '</div>' +
         '</button>';
     }).join('') : '<div class="vacio">Nada coincide con la búsqueda.</div>';
@@ -149,6 +149,72 @@
     var b = e.target.closest('[data-slug]');
     if (b) abrirDetalle(b.getAttribute('data-slug'));
   };
+
+  // ---------- tiendas de ejemplo ----------
+  /** Crea las tiendas de ejemplo de demos.js (con el motor real) para mostrarlas en reuniones. */
+  $('btnDemos').onclick = function () {
+    var lista = G.demos.lista;
+    G.modal.abrir(
+      '<h2>Tiendas de ejemplo</h2>' +
+      '<p class="muted">Tiendas inventadas, llenas de productos y textos, para mostrar en reuniones cómo puede quedar cada negocio. No cuentan como clientes y después de cada reunión puedes borrar sus pedidos de prueba (Restablecer demo).</p>' +
+      '<div class="demos-lista">' + lista.map(function (d) {
+        var ya = buscarNegocio(d.slug);
+        return '<label class="demo-op' + (ya ? ' ya' : '') + '">' +
+          '<input type="checkbox" value="' + esc(d.slug) + '"' + (ya ? ' disabled' : ' checked') + '>' +
+          '<img src="demo/' + esc(d.portada) + '.svg" alt="">' +
+          '<span><b>' + esc(d.nombre) + '</b> <small class="muted">' + esc(d.rubro) + '</small><small>' + esc(d.resumen) + '</small>' +
+          (ya ? '<small class="ok-txt">Ya está creada · <a href="' + esc(G.urlPublica(d.slug)) + '" target="_blank" rel="noopener">ver página ↗</a></small>' : '') +
+          '<small class="demo-avance" id="av-' + esc(d.slug) + '"></small></span></label>';
+      }).join('') + '</div>' +
+      '<p class="muted chico">Cada tienda tarda alrededor de un minuto: crea su planilla y sube sus dibujos.</p>' +
+      '<div id="demosError" class="alerta error oculto"></div>' +
+      '<div class="acciones"><button class="btn" id="btnCrearDemos">Crear las marcadas</button></div>'
+    );
+    var boton = $('btnCrearDemos');
+    if (!lista.some(function (d) { return !buscarNegocio(d.slug); })) boton.disabled = true;
+    boton.onclick = function () {
+      var elegidas = Array.prototype.slice.call(document.querySelectorAll('.demo-op input:checked')).map(function (i) { return i.value; });
+      if (!elegidas.length) return G.toast('Marca al menos una', 'error');
+      var clave = claveNueva(), hechas = [];
+      var listo = G.ocupado(boton, 'Creando…');
+      document.querySelectorAll('.demo-op input').forEach(function (i) { i.disabled = true; });
+      G.mostrar('demosError', false);
+      elegidas.reduce(function (p, slug) {
+        return p.then(function () {
+          var d = lista.filter(function (x) { return x.slug === slug; })[0];
+          var av = $('av-' + slug);
+          return G.demos.crear(d, { llamar: llamar, clave: clave, avance: function (t) { av.textContent = t; } }).then(function (r) {
+            G.sesion.guardar('panel:' + slug, r.token, r.vence);
+            hechas.push(d);
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        listo();
+        recargar();
+        mostrarDemosCreadas(hechas, clave);
+      }).catch(function (e) {
+        listo();
+        recargar();
+        if (e.codigo === 'sesion') return manejar(e);
+        $('demosError').innerHTML = esc(e.message) + (hechas.length ? '<br>Alcancé a crear: ' + esc(hechas.map(function (d) { return d.nombre; }).join(', ')) + '. Clave de sus paneles: <b>' + esc(clave) + '</b>' : '') +
+          '<br><small>Si una quedó a medias, ábrela en la lista y bórrala desde su planilla, o créala de nuevo con otro nombre.</small>';
+        G.mostrar('demosError', true);
+      });
+    };
+  };
+
+  function mostrarDemosCreadas(hechas, clave) {
+    G.modal.abrir(
+      '<div class="centro" style="font-size:2.2rem">✨</div><h2 class="centro">Tiendas de ejemplo listas</h2>' +
+      '<p class="muted centro">La clave de sus paneles es <b>' + esc(clave) + '</b> (anótala: no se vuelve a mostrar; puedes cambiarla en el detalle de cada una).</p>' +
+      '<div class="demos-lista">' + hechas.map(function (d) {
+        return '<div class="demo-op"><img src="demo/' + esc(d.portada) + '.svg" alt=""><span><b>' + esc(d.nombre) + '</b><small>' + esc(d.rubro) + '</small>' +
+          '<small><a href="' + esc(G.urlPublica(d.slug)) + '" target="_blank" rel="noopener">Ver página ↗</a> · <a href="' + esc(G.urlPanel(d.slug)) + '" target="_blank" rel="noopener">Abrir panel ↗</a></small></span></div>';
+      }).join('') + '</div>' +
+      '<div class="acciones"><button class="btn" id="btnCopiarClaveDemo">Copiar clave</button></div>'
+    );
+    $('btnCopiarClaveDemo').onclick = function () { G.copiar(clave, 'Clave copiada ✓'); };
+  }
 
   // ---------- nuevo negocio ----------
   $('btnNuevo').onclick = function () {
@@ -176,9 +242,10 @@
       '<div class="dos"><label class="campo"><span>WhatsApp del negocio</span><input type="tel" id="nWhatsapp" placeholder="+56 9 …"><small>Si es el mismo del dueño, déjalo igual.</small></label>' +
       '<label class="campo"><span>Instagram</span><input type="text" id="nInstagram" placeholder="@negocio" autocapitalize="none"></label></div>' +
       '<div class="campo"><span class="etiqueta">Color principal</span><div class="colores" id="nColores">' + colores + '</div></div>' +
-      '<hr class="separador"><h3>Cobro</h3>' +
+      '<hr class="separador"><label class="interruptor" style="margin-bottom:1em"><input type="checkbox" id="nDemo"><span>Tienda de ejemplo<br><small class="muted">Para mostrar en reuniones: no cuenta como cliente y puedes borrar sus pedidos de prueba.</small></span></label>' +
+      '<div id="nCobro"><h3>Cobro</h3>' +
       '<div class="dos"><label class="campo"><span>Armado (CLP)</span><input type="number" id="nArmado" min="0" step="1000" placeholder="90000"></label>' +
-      '<label class="campo"><span>Mensualidad (CLP)</span><input type="number" id="nMensualidad" min="0" step="500" placeholder="12000"></label></div>' +
+      '<label class="campo"><span>Mensualidad (CLP)</span><input type="number" id="nMensualidad" min="0" step="500" placeholder="12000"></label></div></div>' +
       '<label class="campo"><span>Notas</span><textarea id="nNotas" rows="2" maxlength="1000" placeholder="Solo las ves tú"></textarea></label>' +
       '<div id="nError" class="alerta error oculto"></div>' +
       '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="nCancelar">Cancelar</button><button class="btn" id="nCrear">Crear negocio</button></div>' +
@@ -186,6 +253,7 @@
     );
 
     var slugTocado = false, color = COLORES[0];
+    $('nDemo').onchange = function () { G.mostrar('nCobro', !this.checked); };
     $('nClave').value = claveNueva();
     $('nOtraClave').onclick = function () { $('nClave').value = claveNueva(); };
     $('nNombre').oninput = function () { if (!slugTocado) $('nSlug').value = slugDe(this.value); };
@@ -213,8 +281,10 @@
         nombre: $('nNombre').value, slug: slugDe($('nSlug').value), plantilla: p ? p.value : '',
         dueno_nombre: $('nDueno').value, dueno_telefono: $('nTelefono').value, dueno_email: $('nEmail').value,
         clave: $('nClave').value, whatsapp: $('nWhatsapp').value, instagram: $('nInstagram').value,
-        color_principal: color, armado: $('nArmado').value, mensualidad: $('nMensualidad').value, notas: $('nNotas').value
+        color_principal: color, armado: $('nArmado').value, mensualidad: $('nMensualidad').value, notas: $('nNotas').value,
+        demo: $('nDemo').checked
       };
+      if (datos.demo) { datos.armado = 0; datos.mensualidad = 0; }
       var listo = G.ocupado($('nCrear'), 'Creando… (unos segundos)');
       llamar('estudio.crear', datos).then(function (r) {
         listo();
@@ -325,7 +395,8 @@
     var url = G.urlPublica(n.slug), panel = G.urlPanel(n.slug);
     var qr = G.qr(url, 5);
     G.modal.abrir(
-      '<h2 style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;padding-right:40px">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span></h2>' +
+      '<h2 style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;padding-right:40px">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span>' + (n.demo ? ' <span class="chip azul">Ejemplo</span>' : '') + '</h2>' +
+      (n.demo && n.plantilla === 'catalogo' ? '<div class="alerta aviso" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>Tienda de ejemplo. Después de cada reunión puedes borrar los pedidos de prueba.</span><button class="btn chico" id="dRestablecer">Restablecer demo</button></div>' : '') +
       '<p class="muted">Creado ' + esc(G.fechaCorta(n.creado)) + ' · ' + (n.ultimo_ingreso ? 'último ingreso del dueño ' + esc(G.fechaCorta(n.ultimo_ingreso)) : 'el dueño aún no entra al panel') + '</p>' +
       '<div class="detalle-enlaces"><div>' +
       '<span class="etiqueta">Página para sus clientes</span><div class="enlace-caja" style="margin:.35em 0 .8em"><input type="text" readonly value="' + esc(url) + '"><button class="btn chico" data-copiar="' + esc(url) + '">Copiar</button></div>' +
@@ -341,7 +412,7 @@
       '<button class="btn sec chico" id="dClave">Cambiar clave del dueño</button>' +
       '<button class="btn sec chico" id="dMensaje">Mensaje con accesos</button>' +
       (n.dueno_email ? '<button class="btn sec chico" id="dCompartir">Compartir planilla (lectura)</button>' : '') +
-      (n.plantilla === 'catalogo' ? '<button class="btn sec chico" id="dImportar">Importar desde galletas</button>' : '') +
+      (n.plantilla === 'catalogo' && !n.demo ? '<button class="btn sec chico" id="dImportar">Importar desde galletas</button>' : '') +
       (n.estado === 'activo' ? '<button class="btn peligro chico" id="dPausar">Pausar</button>' : '<button class="btn chico" id="dPausar">Reactivar</button>') +
       '</div>' +
       '<hr class="separador"><h3>Dueño y cobro</h3><form id="formEditar">' +
@@ -390,6 +461,15 @@
     }
 
     if ($('dImportar')) $('dImportar').onclick = function () { importar(n); };
+
+    if ($('dRestablecer')) $('dRestablecer').onclick = function () {
+      if (!confirm('¿Borrar todos los pedidos de prueba de ' + n.nombre + '? El catálogo y los ajustes quedan igual, el stock vuelve a como estaba y la página queda abierta.')) return;
+      var listo = G.ocupado(this, 'Restableciendo…');
+      llamar('estudio.restablecerDemo', { slug: n.slug }).then(function (r) {
+        listo();
+        G.toast(r.borrados ? 'Listo ✓ ' + r.borrados + (r.borrados === 1 ? ' pedido de prueba borrado' : ' pedidos de prueba borrados') : 'No había pedidos de prueba');
+      }).catch(function (e) { listo(); manejar(e); });
+    };
 
     $('dPausar').onclick = function () {
       var pausar = n.estado === 'activo';

@@ -5,8 +5,11 @@
   var CLAVE = 'panel:' + slug;
   var COLORES = ['#b4532a', '#c2410c', '#be123c', '#a21caf', '#6d28d9', '#1d4ed8', '#0f766e', '#15803d', '#4d7c0f', '#1f2937'];
   var FONDOS = ['#fbf7f2', '#ffffff', '#fff7ed', '#fdf2f8', '#f5f3ff', '#eff6ff', '#f0fdf4', '#f4f4f5', '#1f1d2b'];
+  var LETRAS = [['sistema', 'Moderna'], ['serif', 'Elegante'], ['grotesca', 'Minimal'], ['redonda', 'Amigable']];
+  var TEXTOS_SUGERIDOS = ['Nosotros', 'Cómo comprar', 'Plazos y despacho', 'Cuidados'];
   var D = null;          // respuesta de panel.inicio
-  var elegido = {};      // colores elegidos en Ajustes (aún sin guardar)
+  var elegido = {};      // colores, estilo y letra elegidos en Ajustes (aún sin guardar)
+  var secciones = [], enlaces = [];
 
   function token() { return G.sesion.leer(CLAVE); }
   function llamar(accion, datos) { return G.api(accion, datos, { n: slug, token: token() }); }
@@ -110,7 +113,11 @@
   document.querySelectorAll('#pestanas button').forEach(function (b) { b.onclick = function () { irA(b.getAttribute('data-p')); }; });
   document.addEventListener('click', function (e) {
     var a = e.target.closest('[data-ir]');
-    if (a) { e.preventDefault(); irA(a.getAttribute('data-ir')); }
+    if (!a) return;
+    e.preventDefault();
+    irA(a.getAttribute('data-ir'));
+    var destino = a.getAttribute('data-a') && $(a.getAttribute('data-a'));
+    if (destino) setTimeout(function () { destino.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
   });
 
   // ---------- inicio ----------
@@ -168,6 +175,8 @@
     var vp = $('vistaPrevia');
     vp.style.background = f;
     vp.style.color = G.colorTexto(f);
+    vp.className = 'vista-previa vp-' + elegido.estilo;
+    vp.style.fontFamily = G.cargarLetra(elegido.letra) || '';
     $('vpNombre').textContent = $('ajNombre').value || 'Tu negocio';
     var logo = D.ajustes.logo;
     $('vpLogo').innerHTML = logo ? '<img src="' + esc(logo) + '" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover">' : esc(G.inicial($('ajNombre').value));
@@ -187,12 +196,79 @@
     $('ajCerrado').value = a.mensaje_cerrado || '';
     $('ajLogoVista').innerHTML = avatarHtml(a.logo, a.negocio_nombre);
     G.mostrar('btnQuitarLogo', !!a.logo);
-    elegido = { color_principal: a.color_principal, color_fondo: a.color_fondo };
+    elegido = { color_principal: a.color_principal, color_fondo: a.color_fondo, estilo: a.estilo, letra: a.letra };
     pintarColores('colPrincipal', COLORES, a.color_principal, 'color_principal');
     pintarColores('colFondo', FONDOS, a.color_fondo, 'color_fondo');
+    document.querySelectorAll('input[name=ajEstilo]').forEach(function (r) {
+      r.checked = r.value === a.estilo;
+      r.onchange = function () { elegido.estilo = r.value; pintarVistaPrevia(); };
+    });
+    $('ajLetras').innerHTML = LETRAS.map(function (l) {
+      return '<label class="pill letra-op"><input type="radio" name="ajLetra" value="' + l[0] + '"' + (l[0] === a.letra ? ' checked' : '') + '>' +
+        '<span style="font-family:' + esc(G.cargarLetra(l[0]) || 'inherit') + '">' + l[1] + '</span></label>';
+    }).join('');
+    $('ajLetras').querySelectorAll('input').forEach(function (r) { r.onchange = function () { elegido.letra = r.value; pintarVistaPrevia(); }; });
+    pintarPortada();
+    secciones = (a.secciones || []).map(function (x) { return { titulo: x.titulo, texto: x.texto }; });
+    enlaces = (a.enlaces || []).map(function (x) { return { texto: x.texto, url: x.url }; });
+    pintarSecciones();
+    pintarEnlaces();
     pintarVistaPrevia();
     G.mostrar('ajError', false);
   }
+
+  function pintarPortada() {
+    var u = D.ajustes.portada;
+    $('ajPortadaVista').innerHTML = u ? '<img class="portada-mini" src="' + esc(u) + '" alt="">' : '<span class="portada-mini vacia">Sin portada</span>';
+    G.mostrar('btnQuitarPortada', !!u);
+  }
+
+  // Textos de la página: se editan aquí y se guardan con "Guardar cambios".
+  function pintarSecciones() {
+    $('ajSecciones').innerHTML = secciones.map(function (x, i) {
+      return '<div class="seccion-editor"><div class="fila-titulo"><input type="text" maxlength="60" data-sec-titulo="' + i + '" value="' + esc(x.titulo) + '" placeholder="Título (ej: Nosotros)">' +
+        '<button type="button" class="boton-texto" data-sec-quitar="' + i + '">Quitar</button></div>' +
+        '<textarea rows="4" maxlength="3000" data-sec-texto="' + i + '" placeholder="Escribe aquí…">' + esc(x.texto) + '</textarea></div>';
+    }).join('');
+    var usados = secciones.map(function (x) { return x.titulo.toLowerCase(); });
+    $('ajSeccionesAgregar').innerHTML = secciones.length >= 6 ? '' : TEXTOS_SUGERIDOS.filter(function (t) { return usados.indexOf(t.toLowerCase()) < 0; }).map(function (t) {
+      return '<button type="button" class="btn sec chico" data-sec-nueva="' + esc(t) + '">+ ' + esc(t) + '</button>';
+    }).join('') + '<button type="button" class="btn sec chico" data-sec-nueva="">+ Otro texto</button>';
+    $('ajSecciones').querySelectorAll('[data-sec-titulo]').forEach(function (inp) { inp.oninput = function () { secciones[+inp.getAttribute('data-sec-titulo')].titulo = inp.value; }; });
+    $('ajSecciones').querySelectorAll('[data-sec-texto]').forEach(function (t) { t.oninput = function () { secciones[+t.getAttribute('data-sec-texto')].texto = t.value; }; });
+    $('ajSecciones').querySelectorAll('[data-sec-quitar]').forEach(function (b) {
+      b.onclick = function () { secciones.splice(+b.getAttribute('data-sec-quitar'), 1); pintarSecciones(); };
+    });
+    $('ajSeccionesAgregar').querySelectorAll('[data-sec-nueva]').forEach(function (b) {
+      b.onclick = function () {
+        secciones.push({ titulo: b.getAttribute('data-sec-nueva'), texto: '' });
+        pintarSecciones();
+        var i = secciones.length - 1;
+        var el = document.querySelector(secciones[i].titulo ? '[data-sec-texto="' + i + '"]' : '[data-sec-titulo="' + i + '"]');
+        if (el) el.focus();
+      };
+    });
+  }
+
+  function pintarEnlaces() {
+    $('ajEnlaces').innerHTML = enlaces.map(function (x, i) {
+      return '<div class="zona enlace-fila"><input type="text" maxlength="40" data-enl-texto="' + i + '" value="' + esc(x.texto) + '" placeholder="Texto del botón">' +
+        '<input type="text" inputmode="url" autocapitalize="none" spellcheck="false" data-enl-url="' + i + '" value="' + esc(x.url) + '" placeholder="https://…">' +
+        '<button type="button" class="boton-texto" data-enl-quitar="' + i + '">Quitar</button></div>';
+    }).join('');
+    G.mostrar('ajEnlaceAgregar', enlaces.length < 4);
+    $('ajEnlaces').querySelectorAll('[data-enl-texto]').forEach(function (inp) { inp.oninput = function () { enlaces[+inp.getAttribute('data-enl-texto')].texto = inp.value; }; });
+    $('ajEnlaces').querySelectorAll('[data-enl-url]').forEach(function (inp) { inp.oninput = function () { enlaces[+inp.getAttribute('data-enl-url')].url = inp.value; }; });
+    $('ajEnlaces').querySelectorAll('[data-enl-quitar]').forEach(function (b) {
+      b.onclick = function () { enlaces.splice(+b.getAttribute('data-enl-quitar'), 1); pintarEnlaces(); };
+    });
+  }
+  $('ajEnlaceAgregar').onclick = function () {
+    enlaces.push({ texto: enlaces.length ? '' : 'Catálogo PDF', url: '' });
+    pintarEnlaces();
+    var el = document.querySelector('[data-enl-url="' + (enlaces.length - 1) + '"]');
+    if (el) el.focus();
+  };
 
   $('ajNombre').oninput = pintarVistaPrevia;
 
@@ -206,6 +282,10 @@
       instagram: $('ajInstagram').value,
       color_principal: elegido.color_principal,
       color_fondo: elegido.color_fondo,
+      estilo: elegido.estilo,
+      letra: elegido.letra,
+      secciones: secciones,
+      enlaces: enlaces,
       abierto: $('ajAbierto').checked,
       mensaje_cerrado: $('ajCerrado').value
     };
@@ -256,6 +336,41 @@
     }).catch(manejar);
   };
 
+  $('ajPortada').onchange = function () {
+    var f = this.files[0];
+    this.value = '';
+    if (!f) return;
+    G.toast('Subiendo portada…');
+    G.leerImagen(f, 1800).then(function (img) {
+      return llamar('panel.subirPortada', { archivo: { nombre: img.nombre, tipo: img.tipo, base64: img.base64 } });
+    }).then(function (r) {
+      D.ajustes.portada = r.ajustes.portada;
+      pintarPortada();
+      G.toast('Portada guardada ✓');
+    }).catch(manejar);
+  };
+
+  $('btnQuitarPortada').onclick = function () {
+    if (!confirm('¿Quitar la foto de portada?')) return;
+    llamar('panel.quitarPortada').then(function (r) {
+      D.ajustes.portada = r.ajustes.portada;
+      pintarPortada();
+      G.toast('Portada quitada');
+    }).catch(manejar);
+  };
+
+  /** Marca que el dueño ya compartió su enlace (para los primeros pasos). */
+  function marcarCompartido() {
+    if (!D || D.ajustes.enlace_compartido) return;
+    D.ajustes.enlace_compartido = true;
+    llamar('panel.guardarAjustes', { enlace_compartido: true }).then(function () {
+      if (esCatalogo()) G.panelCatalogo.pintarInicio();
+    }).catch(function () { });
+  }
+  $('btnCopiarEnlace').addEventListener('click', marcarCompartido);
+  $('btnCompartirWa').addEventListener('click', marcarCompartido);
+  $('btnBajarQr').addEventListener('click', marcarCompartido);
+
   // ---------- lo que usan las plantillas (panel-catalogo.js) ----------
   G.panel = {
     slug: slug,
@@ -264,7 +379,8 @@
     irA: irA,
     datos: function () { return D; },
     avatarHtml: avatarHtml,
-    recargar: cargar
+    recargar: cargar,
+    marcarCompartido: marcarCompartido
   };
 
   // ---------- arranque ----------

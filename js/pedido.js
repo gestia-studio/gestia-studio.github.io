@@ -22,6 +22,7 @@
   function cabecera(m) {
     document.title = 'Mi pedido · ' + (m.nombre || '');
     G.aplicarColores(m.color_principal, m.color_fondo);
+    G.aplicarEstilo(m);
     if (m.logo) { $('logo').src = m.logo; G.mostrar('logo', true); }
     else { $('inicial').textContent = G.inicial(m.nombre); G.mostrar('inicial', true); }
     $('nombre').innerHTML = '<a href="' + esc(G.urlPublica(slug)) + '">' + esc(m.nombre || '') + '</a>';
@@ -51,6 +52,7 @@
       if (d) {
         Object.keys(d.opciones || {}).forEach(function (k) { partes.push(k + ': ' + d.opciones[k]); });
         if (d.descripcion) partes.push('“' + d.descripcion + '”');
+        if (d.a_pedido) partes.push((d.a_pedido >= it.cantidad ? 'A pedido' : d.a_pedido + ' a pedido') + ' (' + (d.plazo || '') + ')');
       }
       return '<div class="linea"><div><b>' + it.cantidad + ' × ' + esc(it.nombre) + '</b>' +
         (partes.length ? '<div class="t-detalle">' + esc(partes.join(' · ')) + '</div>' : '') + '</div><b>' + G.clp(it.subtotal) + '</b></div>';

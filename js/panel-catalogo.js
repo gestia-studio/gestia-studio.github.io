@@ -6,7 +6,7 @@
   var DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   var DIA_NUM = [1, 2, 3, 4, 5, 6, 0];                                       // posición → número de día (0 = domingo)
 
-  G.panelCatalogo = { pintar: pintar, datosAjustes: datosAjustes };
+  G.panelCatalogo = { pintar: pintar, pintarInicio: pintarInicio, datosAjustes: datosAjustes };
 
   function D() { return G.panel.datos(); }
   function C() { return D().ajustes.catalogo; }
@@ -70,13 +70,38 @@
     var ins = $('insigniaNuevos');
     ins.textContent = c.nuevos;
     G.mostrar(ins, c.nuevos > 0);
-    var html = kpisHtml();
-    if (!D().catalogo.productos.length) {
-      html += '<div class="card destacado"><h2>Primer paso: arma tu catálogo</h2><p class="muted">Agrega tus productos con su precio y foto. Después revisa en Ajustes cómo entregas y cómo te pagan.</p>' +
-        '<button class="btn" data-ir="catalogo">Agregar productos</button></div>';
-    }
-    $('inicioResumen').innerHTML = html;
+    $('inicioResumen').innerHTML = primerosPasosHtml() + kpisHtml();
   }
+
+  /** Lista para dejar la página lista para vender. Desaparece cuando está todo hecho. */
+  function primerosPasosHtml() {
+    var a = D().ajustes, c = C(), prods = D().catalogo.productos;
+    var pasos = [
+      { ok: !!a.logo || a.color_principal !== '#b4532a', t: 'Tu marca: logo y colores', d: 'Sube tu logo y elige los colores y el estilo de tu página.', ir: 'ajustes', a: 'ajMarca', b: 'Ir a mi marca' },
+      { ok: prods.some(function (p) { return p.foto; }), t: 'Tu primer producto con foto', d: 'Con nombre, precio y una buena foto. Después agregas el resto.', ir: 'catalogo', b: 'Agregar productos' },
+      { ok: (c.retiro && !!c.retiro_texto.trim()) || (c.despacho && c.zonas.length > 0), t: 'Cómo entregas', d: 'Dónde se retira o a qué comunas despachas y cuánto cuesta.', ir: 'ajustes', a: 'acEntregaCard', b: 'Configurar entrega' },
+      { ok: !!c.banco_texto.trim(), t: 'Cómo te pagan', d: 'Tus datos para transferir: tus clientes los ven al pedir.', ir: 'ajustes', a: 'acPagoCard', b: 'Agregar datos de pago' },
+      { ok: !!a.enlace_compartido || D().pedidos.length > 0, t: 'Comparte tu enlace', d: 'En tu bio de Instagram, en WhatsApp o con el código QR.', compartir: true, b: 'Copiar mi enlace' }
+    ];
+    var hechos = pasos.filter(function (p) { return p.ok; }).length;
+    if (hechos === pasos.length) return '';
+    var siguiente = pasos.filter(function (p) { return !p.ok; })[0];
+    return '<div class="card primeros-pasos"><div class="fila-titulo"><h2>Primeros pasos</h2><span class="chip marca">' + hechos + ' de ' + pasos.length + '</span></div>' +
+      '<div class="pp-barra"><i style="width:' + Math.round(hechos * 100 / pasos.length) + '%"></i></div><ol class="pp-lista">' + pasos.map(function (p) {
+        var actual = p === siguiente;
+        return '<li class="' + (p.ok ? 'hecho' : actual ? 'actual' : '') + '"><span class="pp-check">' + (p.ok ? '✓' : '') + '</span><div><b>' + esc(p.t) + '</b>' +
+          (actual ? '<div class="muted">' + esc(p.d) + '</div><div style="margin-top:.5em">' + (p.compartir
+            ? '<button type="button" class="btn chico" id="ppCompartir">' + esc(p.b) + '</button>'
+            : '<button type="button" class="btn chico" data-ir="' + p.ir + '"' + (p.a ? ' data-a="' + p.a + '"' : '') + '>' + esc(p.b) + '</button>') + '</div>' : '') +
+          '</div></li>';
+      }).join('') + '</ol></div>';
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('#ppCompartir') || !D()) return;
+    G.copiar(G.urlPublica(G.panel.slug), 'Enlace copiado ✓ Pégalo en tu Instagram o WhatsApp');
+    G.panel.marcarCompartido();
+  });
 
   document.addEventListener('click', function (e) {
     var k = e.target.closest('[data-kpi]');
@@ -202,6 +227,7 @@
       if (d) {
         Object.keys(d.opciones || {}).forEach(function (k) { partes.push('<b>' + esc(k) + ':</b> ' + esc(d.opciones[k])); });
         if (d.descripcion) partes.push('<span class="cita">“' + esc(d.descripcion) + '”</span>');
+        if (d.a_pedido) partes.push('<span class="chip aviso">' + (d.a_pedido >= i.cantidad ? 'A pedido' : d.a_pedido + ' a pedido') + ' · ' + esc(d.plazo || '') + '</span>');
       }
       return '<div class="linea"><div><b>' + i.cantidad + ' × ' + esc(i.nombre) + '</b>' + (partes.length ? '<div class="t-detalle">' + partes.join('<br>') + '</div>' : '') +
         '</div><b>' + G.clp(i.subtotal) + '</b></div>';
@@ -342,11 +368,14 @@
       if (!ps.length) return;
       if (g.nombre) html += '<h3 class="grupo-cat">' + esc(g.nombre) + (g.oculta ? ' <span class="chip">Oculta</span>' : '') + '</h3>';
       html += ps.map(function (p) {
-        var stock = p.stock === '' ? '' : Number(p.stock) <= 0 ? '<span class="chip error">Agotado</span>' : '<span class="chip">Stock ' + esc(p.stock) + '</span>';
+        var encargo = Number(p.encargo_dias) > 0;
+        var stock = p.stock === '' ? '' : Number(p.stock) <= 0 ? (encargo ? '' : '<span class="chip error">Agotado</span>') : '<span class="chip">Stock ' + esc(p.stock) + '</span>';
+        var variantes = String(p.variantes || '').split(',').filter(function (x) { return x.trim(); }).length;
         return '<button class="cat-fila" data-editar-cat="producto:' + esc(p.id) + '">' +
           (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '<span class="sin-foto">' + esc(G.inicial(p.nombre)) + '</span>') +
-          '<span class="cf-txt"><b>' + esc(p.nombre) + '</b><span class="muted">' + G.clp(p.precio) + (p.unidad ? ' · ' + esc(p.unidad) : '') + '</span></span>' +
-          '<span class="cf-chips">' + stock + (si(p.personalizable) ? '<span class="chip marca">Personalizado</span>' : '') + (si(p.activo) ? '' : '<span class="chip">Oculto</span>') + '</span></button>';
+          '<span class="cf-txt"><b>' + esc(p.nombre) + '</b><span class="muted">' + (variantes ? 'Desde ' : '') + G.clp(p.precio) + (p.unidad ? ' · ' + esc(p.unidad) : '') +
+          (variantes ? ' · ' + variantes + ' variantes' : '') + '</span></span>' +
+          '<span class="cf-chips">' + stock + (encargo ? '<span class="chip">A pedido</span>' : '') + ((p.galeria || []).length > 1 ? '<span class="chip">' + p.galeria.length + ' fotos</span>' : '') + (si(p.personalizable) ? '<span class="chip marca">Personalizado</span>' : '') + (si(p.activo) ? '' : '<span class="chip">Oculto</span>') + '</span></button>';
       }).join('');
     });
     html += '</div>';
@@ -396,19 +425,25 @@
     if (id && !o) return;
     o = o || { activo: 'TRUE', activa: 'TRUE', minimo: 1, capacidad: 1 };
     var html = '<h2>' + (id ? 'Editar ' : 'Nuevo/a ') + TITULOS[tipo] + '</h2><form id="fCat">';
-    var foto = null; // foto nueva elegida (se sube al guardar)
+    var nuevas = []; // fotos elegidas que se suben al guardar
     if (tipo === 'producto') {
       var cupo = C().cupo;
-      html += '<div class="logo-editor" style="margin-bottom:1em"><span id="eFotoVista">' + (o.foto ? '<img class="foto-prod" src="' + esc(o.foto) + '" alt="">' : '<span class="foto-prod sin-foto">Sin foto</span>') + '</span>' +
-        '<div class="acciones"><label class="btn sec chico subir">' + (o.foto ? 'Cambiar foto' : 'Subir foto') + '<input type="file" id="eFoto" accept="image/*"></label>' +
-        (o.foto ? '<button type="button" class="btn peligro chico" id="eQuitarFoto">Quitar foto</button>' : '') + '</div></div>' +
+      var conVariantes = !!String(o.variantes || '').trim();
+      var encargo = Number(o.encargo_dias) > 0;
+      html += '<div class="campo"><span>Fotos <small>(hasta 6; la primera es la que se ve en la lista)</small></span><div class="fotos-editor" id="eFotos"></div></div>' +
         '<label class="campo"><span>Nombre *</span><input type="text" id="eNombre" maxlength="80" value="' + esc(o.nombre || '') + '"></label>' +
         '<div class="dos"><label class="campo"><span>Precio *</span><input type="text" id="ePrecio" inputmode="numeric" placeholder="Ej: 12000" value="' + esc(o.precio == null ? '' : o.precio) + '"></label>' +
         '<label class="campo"><span>Se vende por</span><input type="text" id="eUnidad" maxlength="40" placeholder="Ej: pack de 6, kg, unidad" value="' + esc(o.unidad || '') + '"></label></div>' +
-        '<label class="campo"><span>Descripción</span><textarea id="eDescripcion" rows="2" maxlength="600">' + esc(o.descripcion || '') + '</textarea></label>' +
+        '<label class="campo"><span>Descripción</span><textarea id="eDescripcion" rows="3" maxlength="1000" placeholder="Materiales, medidas, sabor, cómo se usa…">' + esc(o.descripcion || '') + '</textarea></label>' +
+        casilla('eConVariantes', 'Tiene variantes con distinto precio', conVariantes, 'Ej: un anillo en zafiro o rubí, una torta para 15 o 30 personas.') +
+        '<div id="eVariantesCaja" class="sub-caja"><div class="dos"><label class="campo"><span>¿Qué cambia?</span><input type="text" id="eVarNombre" maxlength="40" placeholder="Ej: Piedra, Tamaño" value="' + esc(o.variante_nombre || '') + '"></label><span></span></div>' +
+        '<label class="campo"><span>Variantes y precio</span><textarea id="eVariantes" rows="2" placeholder="Ej: Zafiros: 68000, Rubí: 65000, Circón">' + esc(o.variantes || '') + '</textarea>' +
+        '<small>Sepáralas con comas. Con dos puntos y un monto, esa variante tiene su propio precio; sin monto, usa el precio de arriba (que puedes dejar vacío si todas tienen precio).</small></label></div>' +
         '<label class="campo"><span>Categoría</span><select id="eCategoria">' + opcionesHtml([['', 'Sin categoría']].concat(cat().categorias.map(function (x) { return [x.id, x.nombre]; })), o.categoria_id || '') + '</select></label>' +
         '<div class="dos"><label class="campo"><span>Stock disponible</span><input type="number" id="eStock" min="0" placeholder="Sin límite" value="' + esc(o.stock == null ? '' : o.stock) + '"><small>Vacío = sin límite. Baja solo con cada pedido.</small></label>' +
         '<label class="campo"><span>Mínimo por pedido</span><input type="number" id="eMinimo" min="1" value="' + esc(o.minimo || 1) + '"></label></div>' +
+        casilla('eEncargo', 'También se hace a pedido', encargo, 'Se puede pedir aunque no haya stock: lo que falta lo elaboras y la fecha de entrega se corre.') +
+        '<div id="eEncargoCaja" class="sub-caja"><div class="dos"><label class="campo"><span>Días de elaboración</span><input type="number" id="eEncargoDias" min="1" max="365" placeholder="Ej: 21" value="' + esc(encargo ? o.encargo_dias : '') + '"><small>Ej: 21 días se muestra como «3 semanas».</small></label><span></span></div></div>' +
         (cupo > 0 ? '<label class="campo"><span>Cuenta como (para tu máximo diario)</span><div class="con-prefijo"><input type="number" id="eCapacidad" min="0" value="' + esc(o.capacidad === '' || o.capacidad == null ? 1 : o.capacidad) + '"><span style="padding-right:.85em">' + esc(C().cupo_unidad) + '</span></div></label>' : '') +
         casilla('ePersonalizable', 'Pedido personalizado', si(o.personalizable), 'El cliente describe lo que quiere y puede subir fotos de referencia.') +
         casilla('eActivo', 'Visible en tu página', si(o.activo)) +
@@ -436,19 +471,59 @@
       (id ? '<button type="button" class="btn peligro" id="eBorrar">Borrar</button>' : '<span></span>') + '<button class="btn" id="eGuardar">Guardar</button></div></form>';
     G.modal.abrir(html);
 
-    if ($('eFoto')) $('eFoto').onchange = function () {
-      var f = this.files[0];
-      this.value = '';
-      if (!f) return;
-      G.leerImagen(f, 1000).then(function (img) {
-        foto = img;
-        $('eFotoVista').innerHTML = '<img class="foto-prod" src="' + esc(img.vista) + '" alt="">';
-      }).catch(function (e) { G.toast(e.message, 'error'); });
-    };
-    if ($('eQuitarFoto')) $('eQuitarFoto').onclick = function () {
-      if (!confirm('¿Quitar la foto de este producto?')) return;
-      llamar('panel.quitarFoto', { id: id }).then(function (r) { D().catalogo = r.catalogo; pintarCatalogo(); G.modal.cerrar(); G.toast('Foto quitada'); }).catch(function (e) { errorEn('eError', e); });
-    };
+    if (tipo === 'producto') {
+      var cajasProducto = function () {
+        G.mostrar('eVariantesCaja', $('eConVariantes').checked);
+        G.mostrar('eEncargoCaja', $('eEncargo').checked);
+      };
+      $('eConVariantes').onchange = cajasProducto;
+      $('eEncargo').onchange = function () { cajasProducto(); if (this.checked && !$('eEncargoDias').value) $('eEncargoDias').focus(); };
+      cajasProducto();
+      pintarFotos();
+    }
+
+    /** Fotos del producto: las guardadas (se ordenan y quitan al tiro) y las nuevas (se suben al guardar). */
+    function pintarFotos() {
+      var guardadas = (o.galeria || []);
+      var total = guardadas.length + nuevas.length;
+      $('eFotos').innerHTML = guardadas.map(function (g, i) {
+        return '<div class="fe-foto"><img src="' + esc(g.url) + '" alt="">' + (i === 0 ? '<span class="fe-principal">Principal</span>' : '') +
+          '<div class="fe-acciones">' + (i > 0 ? '<button type="button" data-fe-principal="' + esc(g.id) + '" title="Usar como principal">★</button>' : '') +
+          '<button type="button" data-fe-quitar="' + esc(g.id) + '" title="Quitar foto">×</button></div></div>';
+      }).join('') + nuevas.map(function (img, i) {
+        return '<div class="fe-foto nueva"><img src="' + esc(img.vista) + '" alt=""><span class="fe-principal">Nueva</span>' +
+          '<div class="fe-acciones"><button type="button" data-fe-descartar="' + i + '" title="No subir">×</button></div></div>';
+      }).join('') + (total < 6 ? '<label class="fe-agregar subir"><span>+</span>' + (total ? 'Agregar' : 'Subir fotos') + '<input type="file" id="eFoto" accept="image/*" multiple></label>' : '');
+      if ($('eFoto')) $('eFoto').onchange = function () {
+        var archivos = Array.prototype.slice.call(this.files, 0, 6 - total);
+        this.value = '';
+        archivos.forEach(function (f) {
+          G.leerImagen(f, 1400).then(function (img) {
+            if (guardadas.length + nuevas.length < 6) { nuevas.push(img); pintarFotos(); }
+          }).catch(function (e) { G.toast(e.message, 'error'); });
+        });
+      };
+      $('eFotos').querySelectorAll('[data-fe-descartar]').forEach(function (b) {
+        b.onclick = function () { nuevas.splice(+b.getAttribute('data-fe-descartar'), 1); pintarFotos(); };
+      });
+      $('eFotos').querySelectorAll('[data-fe-principal]').forEach(function (b) {
+        b.onclick = function () { accionFoto('panel.fotoPrincipal', b.getAttribute('data-fe-principal'), 'Foto principal cambiada ✓'); };
+      });
+      $('eFotos').querySelectorAll('[data-fe-quitar]').forEach(function (b) {
+        b.onclick = function () {
+          if (confirm('¿Quitar esta foto?')) accionFoto('panel.quitarFoto', b.getAttribute('data-fe-quitar'), 'Foto quitada');
+        };
+      });
+    }
+    function accionFoto(accion, foto, aviso) {
+      llamar(accion, { id: id, foto: foto }).then(function (r) {
+        D().catalogo = r.catalogo;
+        o.galeria = (r.catalogo.productos.filter(function (x) { return String(x.id) === String(id); })[0] || {}).galeria || [];
+        pintarFotos();
+        pintarCatalogo();
+        G.toast(aviso);
+      }).catch(function (e) { errorEn('eError', e); });
+    }
     if ($('eBorrar')) $('eBorrar').onclick = function () {
       if (!confirm('¿Borrar ' + TITULOS[tipo] + '?')) return;
       llamar('panel.borrarCatalogo', { tipo: tipo, id: id }).then(function (r) {
@@ -469,8 +544,15 @@
           nombre: $('eNombre').value, precio: $('ePrecio').value, unidad: $('eUnidad').value, descripcion: $('eDescripcion').value,
           categoria_id: $('eCategoria').value, stock: $('eStock').value, minimo: $('eMinimo').value,
           capacidad: $('eCapacidad') ? $('eCapacidad').value : (o.capacidad === '' || o.capacidad == null ? 1 : o.capacidad),
-          personalizable: $('ePersonalizable').checked, activo: $('eActivo').checked, orden: $('eOrden').value
+          personalizable: $('ePersonalizable').checked, activo: $('eActivo').checked, orden: $('eOrden').value,
+          variante_nombre: $('eConVariantes').checked ? $('eVarNombre').value : '',
+          variantes: $('eConVariantes').checked ? $('eVariantes').value : '',
+          encargo_dias: $('eEncargo').checked ? ($('eEncargoDias').value || 0) : 0
         });
+        if ($('eEncargo').checked && !(Number($('eEncargoDias').value) > 0)) {
+          $('eError').textContent = 'Escribe cuántos días te toma elaborarlo.';
+          return G.mostrar('eError', true);
+        }
       } else if (tipo === 'categoria') {
         Object.assign(d, { nombre: $('eNombre').value, descripcion: $('eDescripcion').value, desde: $('eDesde').value, hasta: $('eHasta').value, activa: $('eActivo').checked, orden: $('eOrden').value });
       } else {
@@ -482,11 +564,14 @@
       var listo = G.ocupado($('eGuardar'), 'Guardando…');
       llamar('panel.guardarCatalogo', { tipo: tipo, datos: d }).then(function (r) {
         D().catalogo = r.catalogo;
-        if (!foto) return r;
-        return llamar('panel.subirFoto', { id: r.id, archivo: { nombre: foto.nombre, tipo: foto.tipo, base64: foto.base64 } }).then(function (r2) {
-          D().catalogo = r2.catalogo;
-          return r2;
-        }, function (e) { G.toast('Se guardó, pero la foto no se pudo subir: ' + e.message, 'error'); });
+        // Las fotos nuevas se suben una por una, en orden.
+        return nuevas.reduce(function (cadena, img, i) {
+          return cadena.then(function () {
+            $('eGuardar').textContent = 'Subiendo foto ' + (i + 1) + ' de ' + nuevas.length + '…';
+            return llamar('panel.subirFoto', { id: r.id, agregar: true, archivo: { nombre: img.nombre, tipo: img.tipo, base64: img.base64 } })
+              .then(function (r2) { D().catalogo = r2.catalogo; });
+          });
+        }, Promise.resolve()).catch(function (e) { G.toast('Se guardó, pero una foto no se pudo subir: ' + e.message, 'error'); });
       }).then(function () {
         listo();
         pintarCatalogo();
@@ -503,7 +588,7 @@
     zonas = c.zonas.map(function (z) { return { nombre: z.nombre, costo: z.costo }; });
     bloqueadas = c.bloqueados.filter(function (f) { return f >= hoy(); });
     var html =
-      '<div class="card"><h2>Entrega</h2>' +
+      '<div class="card" id="acEntregaCard"><h2>Entrega</h2>' +
       casilla('acRetiro', 'Retiro', c.retiro) +
       '<label class="campo"><span>Dónde y cómo se retira</span><textarea id="acRetiroTxt" rows="2" maxlength="400" placeholder="Ej: Retiro en Providencia, de lunes a viernes de 10 a 18 h.">' + esc(c.retiro_texto) + '</textarea></label>' +
       casilla('acDespacho', 'Despacho', c.despacho) +
@@ -523,7 +608,7 @@
       '<div class="dos" style="margin-top:1em"><label class="campo"><span>Máximo por día</span><input type="number" id="acCupo" min="0" value="' + c.cupo + '"><small>0 = sin límite. Cuenta las unidades de todos los pedidos de ese día.</small></label>' +
       '<label class="campo"><span>¿Unidades de qué?</span><input type="text" id="acCupoUnidad" maxlength="30" value="' + esc(c.cupo_unidad) + '" placeholder="Ej: galletas, kg, cajas"></label></div></div></div>' +
 
-      '<div class="card"><h2>Pago</h2>' +
+      '<div class="card" id="acPagoCard"><h2>Pago</h2>' +
       '<label class="campo"><span>Instrucciones de pago</span><textarea id="acPagoTxt" rows="3" maxlength="800">' + esc(c.pago_texto) + '</textarea></label>' +
       '<label class="campo"><span>Datos para transferir</span><textarea id="acBanco" rows="5" maxlength="600" placeholder="Banco, tipo de cuenta, número, nombre, RUT, correo">' + esc(c.banco_texto) + '</textarea><small>Tus clientes los ven al pedir y en el enlace de su pedido.</small></label>' +
       casilla('acComprobante', 'Tus clientes pueden subir su comprobante', c.comprobante) + '</div>' +

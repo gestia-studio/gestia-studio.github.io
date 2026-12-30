@@ -82,6 +82,40 @@
     }
   };
 
+  /**
+   * Estilo y letra de la página del negocio (clases en <body>). La letra se baja de Google Fonts solo si no es la del sistema.
+   * Devuelve el nombre de la familia para usarla en una vista previa.
+   */
+  var LETRAS = {
+    serif: { familia: "'Cormorant Garamond', Garamond, 'Times New Roman', serif", url: 'Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400' },
+    grotesca: { familia: "'Jost', 'Futura', 'Century Gothic', sans-serif", url: 'Jost:wght@300;400;500;600' },
+    redonda: { familia: "'Nunito', 'Trebuchet MS', sans-serif", url: 'Nunito:wght@400;600;700;800' }
+  };
+  G.LETRAS = LETRAS;
+  G.cargarLetra = function (letra) {
+    var l = LETRAS[letra];
+    if (!l) return '';
+    var id = 'letra-' + letra;
+    if (!document.getElementById(id)) {
+      var link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=' + l.url + '&display=swap';
+      document.head.appendChild(link);
+    }
+    return l.familia;
+  };
+  G.aplicarEstilo = function (m) {
+    var b = document.body;
+    b.className = b.className.replace(/\b(estilo|letra)-\S+/g, '').trim();
+    b.classList.add('estilo-' + (m.estilo === 'editorial' ? 'editorial' : 'clasico'));
+    var familia = G.cargarLetra(m.letra);
+    if (familia) {
+      b.classList.add('letra-' + m.letra);
+      document.documentElement.style.setProperty('--letra-negocio', familia);
+    }
+  };
+
   G.inicial = function (nombre) {
     var t = String(nombre || '').trim();
     return t ? t.charAt(0).toUpperCase() : '?';

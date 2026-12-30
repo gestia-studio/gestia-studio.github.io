@@ -106,7 +106,7 @@
       <!-- AJUSTES -->
       <section id="p-ajustes" class="oculto">
         <form id="formAjustes">
-          <div class="card">
+          <div class="card" id="ajMarca">
             <h2>Tu marca</h2>
             <div class="logo-editor" style="margin-bottom:1em">
               <span id="ajLogoVista"></span>
@@ -127,17 +127,46 @@
             </div>
           </div>
 
-          <div class="card">
-            <h2>Colores</h2>
-            <div class="dos">
+          <div class="card" id="ajAspecto">
+            <h2>Cómo se ve tu página</h2>
+            <span class="etiqueta">Estilo</span>
+            <div class="estilos" id="ajEstilos">
+              <label class="estilo-op"><input type="radio" name="ajEstilo" value="clasico"><span class="eo-dibujo eo-clasico"><i></i><b></b><b></b></span><b>Clásico</b><small>Tarjetas redondeadas y botones grandes. Para pedir rápido.</small></label>
+              <label class="estilo-op"><input type="radio" name="ajEstilo" value="editorial"><span class="eo-dibujo eo-editorial"><i></i><b></b><b></b></span><b>Editorial</b><small>Fotos grandes y líneas finas, como un catálogo impreso.</small></label>
+            </div>
+            <span class="etiqueta">Letra</span>
+            <div class="letras" id="ajLetras"></div>
+            <div class="dos" style="margin-top:1em">
               <div class="campo"><span class="etiqueta">Color principal</span><div class="colores" id="colPrincipal"></div></div>
               <div class="campo"><span class="etiqueta">Fondo</span><div class="colores" id="colFondo"></div></div>
             </div>
+            <div class="campo">
+              <span class="etiqueta">Foto de portada <small>(opcional, va arriba de todo)</small></span>
+              <div class="portada-editor">
+                <span id="ajPortadaVista"></span>
+                <div class="acciones">
+                  <label class="btn sec chico subir">Subir portada<input type="file" id="ajPortada" accept="image/*"></label>
+                  <button type="button" class="btn peligro chico oculto" id="btnQuitarPortada">Quitar</button>
+                </div>
+              </div>
+            </div>
+            <span class="etiqueta">Vista previa</span>
             <div class="vista-previa" id="vistaPrevia">
               <div class="vp-logo" id="vpLogo"></div>
               <div class="vp-nombre" id="vpNombre"></div>
+              <div class="vp-prods"><span></span><span></span><span></span></div>
               <span class="btn chico" id="vpBoton">Hacer mi pedido</span>
             </div>
+          </div>
+
+          <div class="card" id="ajTextos">
+            <h2>Textos y enlaces de tu página</h2>
+            <p class="muted">Cuéntale a tus clientes quién eres, cómo comprar, plazos de entrega o cuidados del producto. Aparecen al final de tu página.</p>
+            <div id="ajSecciones"></div>
+            <div class="acciones" style="margin-bottom:1.2em" id="ajSeccionesAgregar"></div>
+            <span class="etiqueta">Botones con enlaces <small>(ej: tu catálogo en PDF, una guía de tallas)</small></span>
+            <div id="ajEnlaces" class="zonas"></div>
+            <button type="button" class="btn sec chico" id="ajEnlaceAgregar">+ Botón con enlace</button>
           </div>
 
           <div id="ajustesPlantilla"></div>

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tu tienda en línea: qué preparar · Gestia Studio</title>
+  <link rel="stylesheet" href="css/gestia.css">
+  <style>
+    body { background: #ecebf3; }
+    .hoja { max-width: 820px; margin: 24px auto; background: #fff; padding: 44px 52px; border-radius: 14px; box-shadow: var(--sombra); color: var(--tinta); }
+    .hoja-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid var(--tinta); padding-bottom: 14px; margin-bottom: 18px; }
+    .hoja h1 { font-size: 1.75rem; margin: .35em 0 .15em; letter-spacing: -.01em; }
+    .hoja-cab p { margin: 0; color: var(--tinta-2); }
+    .hoja h2 { font-size: 1.05rem; margin: 0 0 .5em; display: flex; gap: .5em; align-items: center; }
+    .hoja h2 span { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--principal); color: #fff; font-size: .85rem; flex: none; }
+    .bloques { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+    .bloque { break-inside: avoid; }
+    .bloque.ancho { grid-column: 1 / -1; }
+    .lista { list-style: none; padding: 0; margin: 0; display: grid; gap: .38em; font-size: .93rem; line-height: 1.4; }
+    .lista li { display: grid; grid-template-columns: 1.2em 1fr; gap: .45em; }
+    .lista li::before { content: ''; width: .95em; height: .95em; border: 1.6px solid var(--tinta-2); border-radius: 3px; margin-top: .18em; }
+    .lista.dos { grid-template-columns: 1fr 1fr; column-gap: 28px; }
+    .tabla-caja { overflow-x: auto; }
+    .lista small, .nota { color: var(--gris); }
+    .nota { font-size: .85rem; margin: .5em 0 0; }
+    .tips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .tip { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; font-size: .86rem; line-height: 1.38; }
+    .tip b { display: block; margin-bottom: .2em; }
+    .tabla { width: 100%; border-collapse: collapse; font-size: .82rem; margin-top: .3em; }
+    .tabla th, .tabla td { border: 1px solid var(--borde); padding: 6px 8px; text-align: left; height: 26px; }
+    .tabla th { background: #f6f5fa; font-weight: 600; }
+    .ejemplos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; font-size: .82rem; }
+    .ejemplos img { width: 104px; height: 104px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+    .ejemplos b { display: block; font-size: .9rem; }
+    .pie { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 16px; font-size: .88rem; color: var(--tinta-2); }
+    .pie .linea { flex: 1; border-bottom: 1px solid var(--tinta-2); min-width: 160px; margin-left: .4em; display: inline-block; height: 1.1em; }
+    .barra-imprimir { max-width: 820px; margin: 18px auto 0; display: flex; justify-content: flex-end; gap: 8px; }
+    @media (max-width: 700px) {
+      .hoja { padding: 26px 20px; margin: 0; border-radius: 0; }
+      .bloques, .tips, .ejemplos, .lista.dos { grid-template-columns: 1fr; }
+      .tabla { min-width: 560px; }
+    }
+    @media print {
+      @page { size: A4; margin: 12mm; }
+      body { background: #fff; }
+      .barra-imprimir { display: none; }
+      .hoja { box-shadow: none; margin: 0; padding: 0; max-width: none; border-radius: 0; }
+      .salto { break-before: page; }
+      .hoja h2 span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="barra-imprimir"><button class="btn" onclick="window.print()">Imprimir o guardar PDF</button></div>
+
+  <article class="hoja">
+    <header class="hoja-cab">
+      <div>
+        <div class="gestia-logo"><i></i>Gestia <small>studio</small></div>
+        <h1>Tu tienda en línea: qué preparar</h1>
+        <p>Con esto armamos tu página de pedidos. No tiene que estar perfecto: lo que falte lo vemos juntos.</p>
+      </div>
+    </header>
+
+    <div class="bloques">
+      <section class="bloque">
+        <h2><span>1</span>Tu marca</h2>
+        <ul class="lista">
+          <li><span>Nombre del negocio, tal como quieres que se vea</span></li>
+          <li><span>Logo en JPG o PNG <small>(cuadrado si tienes; si no, lo adaptamos)</small></span></li>
+          <li><span>Tus colores <small>(o los de tu Instagram)</small></span></li>
+          <li><span>Una frase de bienvenida <small>(1 o 2 líneas: qué haces y para quién)</small></span></li>
+          <li><span>Foto de portada horizontal <small>(opcional: tu taller, tus productos juntos)</small></span></li>
+          <li><span>Estilo: <b>clásico</b> (tarjetas, colores) o <b>editorial</b> (fotos grandes, como un catálogo impreso)</span></li>
+        </ul>
+      </section>
+
+      <section class="bloque">
+        <h2><span>2</span>Dónde te contactan</h2>
+        <ul class="lista">
+          <li><span>WhatsApp donde quieres recibir los pedidos</span></li>
+          <li><span>Instagram del negocio</span></li>
+          <li><span>Enlaces que quieras mostrar <small>(catálogo en PDF, guía de tallas, Google Maps)</small></span></li>
+        </ul>
+        <h2 style="margin-top:1em"><span>3</span>Cómo te pagan</h2>
+        <ul class="lista">
+          <li><span>Datos para transferir <small>(banco, tipo y número de cuenta, RUT, nombre, correo)</small></span></li>
+          <li><span>¿Pides el comprobante antes de confirmar?</span></li>
+          <li><span>¿Tienes un pedido mínimo?</span></li>
+        </ul>
+      </section>
+
+      <section class="bloque ancho">
+        <h2><span>4</span>Tus productos</h2>
+        <p class="nota" style="margin:0 0 .5em">Puede ser una planilla, una foto de tu lista de precios o tu catálogo en PDF: nosotros lo pasamos a la página. Por cada producto:</p>
+        <div class="tabla-caja"><table class="tabla">
+          <thead><tr><th style="width:24%">Nombre</th><th style="width:12%">Precio</th><th style="width:14%">Se vende por</th><th style="width:22%">Variantes y su precio</th><th style="width:13%">Stock</th><th>¿A pedido? ¿Cuánto demora?</th></tr></thead>
+          <tbody>
+            <tr><td><i>Anillo Ola</i></td><td><i>$38.000</i></td><td><i>unidad</i></td><td><i>Plata $38.000 · Oro $46.000</i></td><td><i>3</i></td><td><i>Sí, 2 semanas</i></td></tr>
+            <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table></div>
+        <ul class="lista dos" style="margin-top:.7em">
+          <li><span>Una descripción corta <small>(materiales, medidas, sabor, para cuántos)</small></span></li>
+          <li><span>Categorías <small>(ej: Anillos / Aros, o Cajas / Personalizadas)</small></span></li>
+          <li><span>Mínimo por pedido, si hay <small>(ej: desde 12 galletas)</small></span></li>
+          <li><span>Si el cliente elige algo <small>(sabor, color, talla, un texto o diseño)</small></span></li>
+        </ul>
+      </section>
+
+      <section class="bloque">
+        <h2><span>5</span>Entregas</h2>
+        <ul class="lista">
+          <li><span>Retiro: dónde y en qué horario</span></li>
+          <li><span>Despacho: comunas o zonas y el costo de cada una</span></li>
+          <li><span>Qué días entregas y con cuánta anticipación hay que pedir</span></li>
+          <li><span>Cuánto puedes producir por día <small>(ej: 80 galletas; así la página no acepta más)</small></span></li>
+          <li><span>Días que no trabajas <small>(feriados, vacaciones)</small></span></li>
+        </ul>
+      </section>
+
+      <section class="bloque">
+        <h2><span>6</span>Textos de tu página</h2>
+        <ul class="lista">
+          <li><span><b>Nosotros</b>: tu historia en pocas líneas</span></li>
+          <li><span><b>Cómo comprar</b>: los pasos y cuándo confirmas</span></li>
+          <li><span><b>Plazos y despacho</b>: cuánto demora cada cosa</span></li>
+          <li><span><b>Cuidados</b> o preguntas frecuentes <small>(opcional)</small></span></li>
+        </ul>
+        <p class="nota">Si no los tienes escritos, los armamos juntos en la reunión.</p>
+      </section>
+    </div>
+
+    <section class="bloque salto" style="margin-top:22px">
+      <h2><span>7</span>Fotos que venden <small class="muted" style="font-weight:400">(con el teléfono basta)</small></h2>
+      <div class="tips">
+        <div class="tip"><b>Luz natural</b>Cerca de una ventana, de día y sin sol directo. Apaga el flash.</div>
+        <div class="tip"><b>Fondo liso</b>Una cartulina, una mesa de madera o una sábana sin arrugas. El mismo para todas.</div>
+        <div class="tip"><b>Cuadradas</b>Deja aire alrededor del producto: la página las recorta en cuadrado.</div>
+        <div class="tip"><b>Varias por producto</b>Hasta 6: de frente, un detalle, puesto o en uso, y el empaque.</div>
+        <div class="tip"><b>Sin filtros fuertes</b>Que el color se parezca al real; evita textos encima de la foto.</div>
+        <div class="tip"><b>Portada horizontal</b>Una foto ancha con varios productos o tu espacio de trabajo.</div>
+      </div>
+    </section>
+
+    <section class="bloque" style="margin-top:22px" id="secEjemplos">
+      <h2><span>8</span>Mira cómo puede quedar</h2>
+      <p class="nota" style="margin:0 0 .8em">Tiendas de ejemplo: escanea el código con la cámara del teléfono.</p>
+      <div class="ejemplos" id="ejemplos"></div>
+    </section>
+
+    <footer class="pie">
+      <span>Envíame todo por WhatsApp o correo y armamos tu página juntos.</span>
+      <span style="display:flex;align-items:flex-end;min-width:44%">Tu contacto:<span class="linea"></span></span>
+    </footer>
+  </article>
+
+  <script src="js/config.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/comun.js"></script>
+  <script>
+    (function () {
+      var G = window.Gestia;
+      var ejemplos = [
+        { slug: 'ejemplo-joyas', nombre: 'Taller Brisa', rubro: 'Joyería · estilo editorial' },
+        { slug: 'ejemplo-galletas', nombre: 'Dulce Horno', rubro: 'Galletas · a pedido, con cupo diario' },
+        { slug: 'ejemplo-huerta', nombre: 'Huerta Clara', rubro: 'Frutas y verduras · despacho por comuna' }
+      ];
+      var caja = document.getElementById('ejemplos');
+      if (!G || !G.qr || !G.qr('x')) { document.getElementById('secEjemplos').hidden = true; return; }
+      caja.innerHTML = ejemplos.map(function (e) {
+        return '<div><img src="' + G.qr(G.urlPublica(e.slug), 4) + '" alt="QR de ' + G.esc(e.nombre) + '"><b>' + G.esc(e.nombre) + '</b>' + G.esc(e.rubro) + '</div>';
+      }).join('');
+    })();
+  </script>
+</body>
+</html>

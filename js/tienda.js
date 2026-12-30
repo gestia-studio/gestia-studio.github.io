@@ -26,9 +26,12 @@
   function opcionesDe(p) {
     return S.cat.opciones.filter(function (o) { return !o.productos.length || o.productos.indexOf(p.id) >= 0; });
   }
-  function configurable(p) { return p.personalizable || opcionesDe(p).length > 0; }
+  function configurable(p) { return p.personalizable || p.variantes.length > 0 || opcionesDe(p).length > 0; }
+  function varianteDe(p, valor) { return p.variantes.filter(function (v) { return v.valor === valor; })[0]; }
   function precioLinea(l) {
     var p = S.prod[l.producto], precio = p.precio;
+    var va = varianteDe(p, l.variante);
+    if (va) precio = va.precio;
     opcionesDe(p).forEach(function (o) {
       var op = o.opciones.filter(function (x) { return x.valor === (l.opciones || {})[o.id]; })[0];
       if (op) precio += op.recargo;
@@ -45,10 +48,27 @@
     return z ? z.costo : 0;
   }
   function hayPersonalizado() { return S.lineas.some(function (l) { return S.prod[l.producto].personalizable; }); }
-  function quedan(p) { return p.stock === null ? Infinity : p.stock - cantidadDe(p.id); }
+  function quedan(p) { return p.stock === null || p.encargo_dias ? Infinity : p.stock - cantidadDe(p.id); }
+  /** Cuántas unidades de un producto van a pedido (lo que pasa del stock, o todo si no maneja stock). */
+  function aPedido(p) {
+    if (!p.encargo_dias) return 0;
+    var n = cantidadDe(p.id);
+    return p.stock === null ? n : Math.max(0, n - p.stock);
+  }
+  /** Días de elaboración que necesita el carrito (el producto a pedido más lento). */
+  function diasEncargo() {
+    var dias = 0;
+    S.lineas.forEach(function (l) { var p = S.prod[l.producto]; if (aPedido(p)) dias = Math.max(dias, p.encargo_dias); });
+    return dias;
+  }
+  function precioTexto(p) {
+    var distintos = p.variantes.some(function (v) { return v.precio !== p.precio_desde; });
+    return (distintos ? 'Desde ' : '') + G.clp(p.precio_desde);
+  }
 
   function detalleTexto(l) {
     var p = S.prod[l.producto], partes = [];
+    if (l.variante) partes.push(p.variante_nombre + ': ' + l.variante);
     opcionesDe(p).forEach(function (o) { var v = (l.opciones || {})[o.id]; if (v) partes.push(o.campo + ': ' + v); });
     if (l.descripcion) partes.push('“' + (l.descripcion.length > 90 ? l.descripcion.slice(0, 90) + '…' : l.descripcion) + '”');
     return partes.join(' · ');
@@ -88,11 +108,14 @@
 
   function tarjeta(p) {
     var n = cantidadDe(p.id);
-    var agotado = p.stock !== null && p.stock <= 0;
+    var agotado = p.stock !== null && p.stock <= 0 && !p.encargo_dias;
     var chips = '';
     if (p.unidad) chips += '<span class="chip">' + esc(p.unidad) + '</span>';
     if (p.minimo > 1) chips += '<span class="chip">Mínimo ' + p.minimo + '</span>';
-    if (!agotado && p.stock !== null && p.stock <= 10) chips += '<span class="chip aviso">Quedan ' + p.stock + '</span>';
+    if (p.encargo_dias) {
+      chips += p.stock > 0 ? '<span class="chip ok">' + p.stock + ' disponible' + (p.stock > 1 ? 's' : '') + '</span><span class="chip">Luego a pedido · ' + esc(p.plazo) + '</span>'
+        : '<span class="chip">A pedido · ' + esc(p.plazo) + '</span>';
+    } else if (!agotado && p.stock !== null && p.stock <= 10) chips += '<span class="chip aviso">Quedan ' + p.stock + '</span>';
     var control;
     if (agotado) control = '<span class="chip error">Agotado</span>';
     else if (configurable(p)) {
@@ -101,13 +124,15 @@
       control = '<span class="contador"><button type="button" data-menos="' + esc(p.id) + '"' + (n ? '' : ' disabled') + ' aria-label="Quitar uno">−</button>' +
         '<span>' + n + '</span><button type="button" data-mas="' + esc(p.id) + '" aria-label="Agregar uno">+</button></span>';
     }
+    var ver = agotado ? '' : ' data-ver="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ver ' + esc(p.nombre) + '"';
     return '<article class="t-prod' + (n ? ' elegido' : '') + (agotado ? ' agotado' : '') + '">' +
-      '<div class="t-foto">' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="" loading="lazy">' : '<span>' + esc(G.inicial(p.nombre)) + '</span>') +
+      '<div class="t-foto"' + ver + '>' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="" loading="lazy">' : '<span>' + esc(G.inicial(p.nombre)) + '</span>') +
+      (p.fotos.length > 1 ? '<span class="t-mas-fotos">' + p.fotos.length + ' fotos</span>' : '') +
       (n ? '<span class="t-cuantos">' + n + '</span>' : '') + '</div>' +
-      '<div class="t-cuerpo"><h3>' + esc(p.nombre) + '</h3>' +
-      (p.descripcion ? '<p>' + esc(p.descripcion) + '</p>' : '') +
+      '<div class="t-cuerpo"><h3' + ver + '>' + esc(p.nombre) + '</h3>' +
+      (p.descripcion ? '<p class="t-desc">' + esc(p.descripcion) + '</p>' : '') +
       (chips ? '<div class="t-chips">' + chips + '</div>' : '') +
-      '<div class="t-pie"><b class="t-precio">' + G.clp(p.precio) + '</b>' + control + '</div></div></article>';
+      '<div class="t-pie"><b class="t-precio">' + precioTexto(p) + '</b>' + control + '</div></div></article>';
   }
 
   function elegirHtml() {
@@ -135,10 +160,17 @@
   }
 
   function carritoHtml(editable) {
+    var vistos = {};
     return '<div class="card t-carrito" id="carrito"><h2>Tu pedido</h2>' + S.lineas.map(function (l) {
       var p = S.prod[l.producto], d = detalleTexto(l);
+      var nota = '';
+      if (!vistos[p.id] && aPedido(p)) {
+        vistos[p.id] = true;
+        var ap = aPedido(p);
+        nota = '<div class="t-detalle t-encargo">' + (ap >= cantidadDe(p.id) ? 'A pedido' : ap + ' a pedido') + ' · se elabora en ' + esc(p.plazo) + '</div>';
+      }
       return '<div class="linea"><div><b>' + l.cantidad + ' × ' + esc(p.nombre) + '</b>' +
-        (d ? '<div class="t-detalle">' + esc(d) + '</div>' : '') +
+        (d ? '<div class="t-detalle">' + esc(d) + '</div>' : '') + nota +
         (editable ? '<div class="acciones-linea">' + (configurable(p) ? '<button type="button" class="boton-texto" data-editar="' + l.key + '">Cambiar</button>' : '') +
           '<button type="button" class="boton-texto" data-quitar="' + l.key + '">Quitar</button></div>' : '') +
         '</div><b>' + G.clp(l.cantidad * precioLinea(l)) + '</b></div>';
@@ -197,9 +229,11 @@
   // ---------- elegir ----------
   document.addEventListener('click', function (ev) {
     if (!S) return;
-    var t = ev.target.closest('[data-mas],[data-menos],[data-elegir],[data-editar],[data-quitar],[data-mes],[data-dia],[data-quitar-ref]');
+    var t = ev.target.closest('[data-mas],[data-menos],[data-elegir],[data-ver],[data-editar],[data-quitar],[data-mes],[data-dia],[data-quitar-ref],[data-foto]');
     if (!t) return;
-    if (t.hasAttribute('data-mas')) cambiarSimple(t.getAttribute('data-mas'), 1);
+    if (t.hasAttribute('data-foto')) verFoto(Number(t.getAttribute('data-foto')));
+    else if (t.hasAttribute('data-ver')) configurar(t.getAttribute('data-ver'), null);
+    else if (t.hasAttribute('data-mas')) cambiarSimple(t.getAttribute('data-mas'), 1);
     else if (t.hasAttribute('data-menos')) cambiarSimple(t.getAttribute('data-menos'), -1);
     else if (t.hasAttribute('data-elegir')) configurar(t.getAttribute('data-elegir'), null);
     else if (t.hasAttribute('data-editar')) {
@@ -212,6 +246,19 @@
     else if (t.hasAttribute('data-dia')) { S.fecha = t.getAttribute('data-dia'); pintarCalendario(); pintarBarra(); }
     else if (t.hasAttribute('data-quitar-ref')) { S.refs.splice(Number(t.getAttribute('data-quitar-ref')), 1); pintarRefs(); }
   });
+
+  document.addEventListener('keydown', function (ev) {
+    if (S && (ev.key === 'Enter' || ev.key === ' ') && ev.target.hasAttribute && ev.target.hasAttribute('data-ver')) {
+      ev.preventDefault();
+      configurar(ev.target.getAttribute('data-ver'), null);
+    }
+  });
+
+  function verFoto(i) {
+    var g = $('galeria');
+    if (!g || !g.children[i]) return;
+    g.scrollTo({ left: g.children[i].offsetLeft - g.offsetLeft, behavior: 'smooth' });
+  }
 
   function cambiarSimple(id, delta) {
     var p = S.prod[id];
@@ -231,10 +278,25 @@
   function configurar(id, linea) {
     var p = S.prod[id];
     var ops = opcionesDe(p);
+    var simple = !configurable(p);
+    if (simple && !linea) linea = S.lineas.filter(function (x) { return x.key === 's' + id; })[0] || null;
     var sel = linea ? Object.assign({}, linea.opciones) : {};
-    var html = '<h2>' + esc(p.nombre) + '</h2><p class="muted">' + G.clp(p.precio) + (p.unidad ? ' · ' + esc(p.unidad) : '') + '</p>' +
-      (p.foto ? '<img class="t-modal-foto" src="' + esc(p.foto) + '" alt="">' : '') +
-      (p.descripcion ? '<p>' + esc(p.descripcion) + '</p>' : '') + '<form id="fConfig">';
+    var fotos = p.fotos.length ? p.fotos : [];
+    var html = (fotos.length ? '<div class="t-galeria" id="galeria">' + fotos.map(function (u) {
+      return '<img src="' + esc(u) + '" alt="' + esc(p.nombre) + '">';
+    }).join('') + '</div>' + (fotos.length > 1 ? '<div class="t-miniaturas">' + fotos.map(function (u, i) {
+      return '<button type="button" data-foto="' + i + '" aria-label="Foto ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>';
+    }).join('') + '</div>' : '') : '') +
+      '<h2 class="t-modal-nombre">' + esc(p.nombre) + '</h2><p class="t-modal-precio">' + precioTexto(p) + (p.unidad ? ' · ' + esc(p.unidad) : '') + '</p>' +
+      (p.descripcion ? '<p class="t-modal-desc">' + esc(p.descripcion) + '</p>' : '') +
+      (p.encargo_dias ? '<p class="t-detalle t-encargo">' + (p.stock > 0 ? 'Hay ' + p.stock + ' disponible' + (p.stock > 1 ? 's' : '') + '; si pides más, se elaboran en ' : 'Se elabora a pedido en ') + esc(p.plazo) + '.</p>' : '') +
+      '<form id="fConfig">';
+    if (p.variantes.length) {
+      html += '<div class="campo"><span>' + esc(p.variante_nombre) + ' *</span><div class="opciones-pills">' + p.variantes.map(function (v) {
+        return '<label class="pill"><input type="radio" name="variante" value="' + esc(v.valor) + '"' + (linea && linea.variante === v.valor ? ' checked' : '') + '>' +
+          esc(v.valor) + (v.precio !== p.precio_desde || p.variantes.some(function (x) { return x.precio !== v.precio; }) ? ' <small>' + G.clp(v.precio) + '</small>' : '') + '</label>';
+      }).join('') + '</div></div>';
+    }
     ops.forEach(function (o) {
       html += '<div class="campo"><span>' + esc(o.campo) + (o.obligatorio ? ' *' : ' <small>(opcional)</small>') + '</span>';
       if (o.opciones.length) {
@@ -256,7 +318,7 @@
       '<span class="contador grande"><button type="button" id="cMenos">−</button><input type="number" id="cCant" min="' + p.minimo + '" value="' + cant + '" inputmode="numeric"><button type="button" id="cMas">+</button></span></div>' +
       '<div id="cError" class="alerta error oculto"></div>' +
       '<button class="btn ancho" id="cOk">' + (linea ? 'Guardar cambios' : 'Agregar al pedido') + ' · <span id="cTotal"></span></button></form>';
-    G.modal.abrir(html);
+    G.modal.abrir(html, true);
 
     var f = $('fConfig');
     function leer() {
@@ -266,7 +328,9 @@
         var v = el ? String(el.value || '').trim() : '';
         if (v) opciones[o.id] = v;
       });
+      var va = f.querySelector('input[name=variante]:checked');
       return {
+        variante: va ? va.value : '',
         opciones: opciones,
         descripcion: p.personalizable ? f.querySelector('[name=descripcion]').value.trim() : '',
         cantidad: Math.max(0, Math.floor(Number($('cCant').value) || 0))
@@ -274,7 +338,7 @@
     }
     function total() {
       var x = leer();
-      $('cTotal').textContent = G.clp(x.cantidad * precioLinea({ producto: id, opciones: x.opciones }));
+      $('cTotal').textContent = G.clp(x.cantidad * precioLinea({ producto: id, variante: x.variante, opciones: x.opciones }));
     }
     f.addEventListener('input', total);
     f.addEventListener('change', total);
@@ -284,6 +348,7 @@
     f.onsubmit = function (ev) {
       ev.preventDefault();
       var x = leer(), errores = [];
+      if (p.variantes.length && !x.variante) errores.push('Elige ' + p.variante_nombre.toLowerCase() + '.');
       ops.forEach(function (o) { if (o.obligatorio && !x.opciones[o.id]) errores.push('Elige ' + o.campo.toLowerCase() + '.'); });
       if (p.personalizable && x.descripcion.length < 10) errores.push('Cuéntanos con más detalle lo que quieres.');
       if (x.cantidad < p.minimo) errores.push('La cantidad mínima es ' + p.minimo + '.');
@@ -291,7 +356,7 @@
       if (x.cantidad > disponibles) errores.push(disponibles > 0 ? 'Solo quedan ' + disponibles + '.' : 'No quedan más.');
       if (errores.length) { $('cError').textContent = errores.join(' '); G.mostrar('cError', true); return; }
       if (linea) Object.assign(linea, x);
-      else S.lineas.push(Object.assign({ key: 'l' + (S.sig++), producto: id }, x));
+      else S.lineas.push(Object.assign({ key: simple ? 's' + id : 'l' + (S.sig++), producto: id }, x));
       G.modal.cerrar();
       pintar();
       G.toast(linea ? 'Listo ✓' : 'Agregado a tu pedido ✓');
@@ -333,7 +398,13 @@
     if (S.cat.pide_fecha) pintarCalendario();
   }
 
-  function fechaOk(d) { return d.ok && (d.libres === null || d.libres >= capacidad()); }
+  /** Un día sirve si el motor lo marcó libre y calza con lo que lleva el carrito (los productos a pedido corren la fecha). */
+  function fechaOk(d) {
+    var dias = diasEncargo();
+    var tope = dias > 0 ? Math.max(S.cat.horizonte, dias + S.cat.margen_encargo) : S.cat.horizonte;
+    if (!(d.ok || d.motivo === 'lejos') || d.i > tope || d.i < dias) return false;
+    return d.libres === null || d.libres >= capacidad();
+  }
 
   function pintarCalendario() {
     var cont = $('calendario');
@@ -364,11 +435,12 @@
       var f = S.mes + '-' + String(dia).padStart(2, '0');
       var d = porFecha[f];
       var ok = d && fechaOk(d);
-      var titulo = !d ? '' : ok ? (d.libres !== null ? 'Quedan cupos' : 'Disponible') : d.motivo === 'sin_cupo' ? 'Sin cupo' : 'Sin entregas';
+      var titulo = !d ? '' : ok ? (d.libres !== null ? 'Quedan cupos' : 'Disponible') : d.motivo === 'sin_cupo' ? 'Sin cupo' : d.ok || d.motivo === 'lejos' ? 'Antes no alcanzamos a tenerlo' : 'Sin entregas';
       html += '<button type="button" class="' + (f === S.fecha ? 'sel' : '') + (d && d.motivo === 'sin_cupo' ? ' lleno' : '') + '"' +
         (ok ? ' data-dia="' + f + '"' : ' disabled') + (titulo ? ' title="' + titulo + '"' : '') + '>' + dia + '</button>';
     }
-    html += '</div></div><p class="cal-elegida">' + (S.fecha ? 'Entrega: <b>' + esc(G.fechaLarga(S.fecha)) + '</b>' : '<span class="muted">Toca un día disponible.</span>') + '</p>';
+    var dias = diasEncargo();
+    html += '</div></div>' + (dias > S.cat.anticipacion ? '<p class="t-detalle t-encargo" style="text-align:center;margin-top:10px">Tu pedido lleva productos a pedido: la entrega puede ser desde el ' + esc(G.fechaLarga(G.sumarDias(S.cat.fechas[0].fecha, dias))) + '.</p>' : '') + '<p class="cal-elegida">' + (S.fecha ? 'Entrega: <b>' + esc(G.fechaLarga(S.fecha)) + '</b>' : '<span class="muted">Toca un día disponible.</span>') + '</p>';
     cont.innerHTML = html;
   }
 
@@ -480,7 +552,7 @@
     if (errores.length) return mostrarErrores(errores);
     G.mostrar('dErrores', false);
     var datos = {
-      items: S.lineas.map(function (l) { return { producto: l.producto, cantidad: l.cantidad, opciones: l.opciones, descripcion: l.descripcion }; }),
+      items: S.lineas.map(function (l) { return { producto: l.producto, cantidad: l.cantidad, variante: l.variante || '', opciones: l.opciones, descripcion: l.descripcion }; }),
       entrega: S.entrega, fecha: S.fecha, cliente: c, comentario: S.comentario, web: $('dWeb') ? $('dWeb').value : '',
       archivos: {
         comprobante: S.comprobante ? { nombre: S.comprobante.nombre, tipo: S.comprobante.tipo, base64: S.comprobante.base64 } : null,
@@ -515,7 +587,7 @@
     var p = r.pedido;
     var lineas = p.items.map(function (it) {
       var d = it.detalle ? Object.keys(it.detalle.opciones || {}).map(function (k) { return it.detalle.opciones[k]; }).join(', ') : '';
-      return '• ' + it.cantidad + ' × ' + it.nombre + (d ? ' (' + d + ')' : '');
+      return '• ' + it.cantidad + ' × ' + it.nombre + (d ? ' (' + d + ')' : '') + (it.detalle && it.detalle.a_pedido ? ' · a pedido' : '');
     });
     var entrega = p.entrega === 'despacho' ? 'Despacho a ' + p.zona : p.entrega === 'retiro' ? 'Retiro' : 'Por coordinar';
     return '¡Hola ' + (S.m.nombre || '') + '! Acabo de hacer el pedido ' + p.id + ' 🛍️\n' + lineas.join('\n') +
