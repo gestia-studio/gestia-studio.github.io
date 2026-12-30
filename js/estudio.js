@@ -246,26 +246,65 @@
 
   // ---------- detalle de un negocio ----------
   /** Trae catálogo, pedidos y ajustes desde la planilla del sistema de las galletas (solo la lee). */
-  function importar(n) {
+  function importar(n, urlAntes) {
     G.modal.abrir('<h2>Importar desde el sistema de las galletas</h2>' +
       '<p class="muted">Trae a <b>' + esc(n.nombre) + '</b> los ajustes, temporadas, productos (con sus fotos), opciones y pedidos de la planilla "Galletera – Pedidos". La planilla de origen no se cambia.</p>' +
-      '<ol class="pasos-lista"><li>Cierra el formulario antiguo para que no entren pedidos mientras tanto.</li>' +
-      '<li>En Drive, comparte la planilla con la <b>cuenta de Gestia Studio</b> (la del motor) como <b>lector</b>.</li>' +
-      '<li>Pega aquí su enlace e importa. Solo funciona en un negocio sin productos ni pedidos.</li></ol>' +
-      '<form id="formImportar"><label class="campo"><span>Enlace de la planilla</span><input type="url" id="iUrl" placeholder="https://docs.google.com/spreadsheets/d/…" required></label>' +
+      '<ol class="pasos-lista"><li>En Drive, comparte la planilla y la carpeta de fotos con la <b>cuenta de Gestia Studio</b> (la del motor) como <b>lector</b>.</li>' +
+      '<li>Pega aquí el enlace de la planilla y presiona Revisar: verás lo que se traería, sin guardar nada.</li>' +
+      '<li>Si está bien, importa. Puedes repetirlo más adelante (por ejemplo, el día del cambio) mientras no entren pedidos por la página nueva.</li></ol>' +
+      '<form id="formImportar"><label class="campo"><span>Enlace de la planilla</span><input type="url" id="iUrl" placeholder="https://docs.google.com/spreadsheets/d/…" required value="' + esc(urlAntes || '') + '"></label>' +
       '<div id="iError" class="alerta error oculto"></div>' +
-      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="iVolver">Volver</button><button class="btn" id="iImportar">Importar</button></div></form>');
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="iVolver">Volver</button><button class="btn" id="iRevisar">Revisar</button></div></form>');
     $('iVolver').onclick = function () { abrirDetalle(n.slug); };
     $('formImportar').onsubmit = function (ev) {
       ev.preventDefault();
       G.mostrar('iError', false);
-      var listo = G.ocupado($('iImportar'), 'Importando… (puede tardar un minuto)');
-      llamar('estudio.importar', { slug: n.slug, url: $('iUrl').value }).then(function (r) {
+      var url = $('iUrl').value;
+      var listo = G.ocupado($('iRevisar'), 'Revisando…');
+      llamar('estudio.importar', { slug: n.slug, url: url, probar: true }).then(function (r) {
         listo();
-        var s = r.resumen;
-        G.modal.abrir('<h2>Listo ✓</h2><p>Se importaron <b>' + s.productos + '</b> productos, <b>' + s.categorias + '</b> categorías, <b>' + s.opciones +
-          '</b> opciones y <b>' + s.pedidos + '</b> pedidos (' + s.fotos + ' fotos copiadas).</p>' +
-          (r.avisos.length ? '<div class="alerta aviso"><ul>' + r.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>' : '') +
+        revisarImportacion(n, url, r);
+      }).catch(function (e) {
+        listo();
+        if (e.codigo === 'sesion') return manejar(e);
+        $('iError').textContent = e.message;
+        G.mostrar('iError', true);
+      });
+    };
+  }
+
+  function revisarImportacion(n, url, r) {
+    var s = r.resumen, x = r.muestra, dest = r.destino;
+    var lista = x.productos.slice(0, 8).join(', ') + (x.productos.length > 8 ? ' y ' + (x.productos.length - 8) + ' más' : '');
+    var pedidos = s.pedidos + (s.pedidos === 1 ? ' pedido' : ' pedidos') +
+      (s.pedidos ? ' (' + x.por_atender + ' por atender' + (x.primer_pedido ? '; del ' + G.fechaLarga(x.primer_pedido) + ' al ' + G.fechaLarga(x.ultimo_pedido) : '') + ')' : '');
+    var accion = '';
+    if (!dest.con_datos) accion = '<button class="btn" id="iImportar">Importar</button>';
+    else if (dest.reemplazable) accion = '<button class="btn peligro" id="iImportar">Reemplazar e importar</button>';
+    G.modal.abrir('<h2>Revisar antes de importar</h2>' +
+      '<p>De la planilla <b>' + esc(x.planilla) + '</b> se traerá a <b>' + esc(n.nombre) + '</b>:</p>' +
+      '<dl class="datos-lista"><dt>Productos</dt><dd><b>' + s.productos + '</b>' + (lista ? ': ' + esc(lista) : '') + '</dd>' +
+      '<dt>Fotos</dt><dd>' + s.fotos + ' de ' + x.fotos_total + ' se pueden copiar</dd>' +
+      '<dt>Categorías</dt><dd>' + s.categorias + ' (las temporadas)</dd>' +
+      '<dt>Opciones</dt><dd>' + s.opciones + '</dd>' +
+      '<dt>Pedidos</dt><dd>' + esc(pedidos) + '</dd></dl>' +
+      (r.avisos.length ? '<div class="alerta aviso"><ul>' + r.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>' : '') +
+      (dest.con_datos && dest.reemplazable ? '<div class="alerta aviso">Este negocio ya tiene una importación anterior. Se borra (catálogo, pedidos y ajustes que venían de la planilla) y se trae todo de nuevo. Lo que hayas cambiado en Gestia después se pierde.</div>' : '') +
+      (dest.con_datos && !dest.reemplazable ? '<div class="alerta error">' + esc(dest.motivo) + '</div>' : '') +
+      '<div id="iError" class="alerta error oculto"></div>' +
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="iVolver">Volver</button>' + accion + '</div>');
+    $('iVolver').onclick = function () { importar(n, url); };
+    if (!$('iImportar')) return;
+    $('iImportar').onclick = function () {
+      if (dest.con_datos && !confirm('¿Borrar la importación anterior de ' + n.nombre + ' y traer todo de nuevo desde la planilla?')) return;
+      G.mostrar('iError', false);
+      var listo = G.ocupado($('iImportar'), 'Importando… (puede tardar un minuto)');
+      llamar('estudio.importar', { slug: n.slug, url: url, reemplazar: dest.con_datos }).then(function (res) {
+        listo();
+        var t = res.resumen;
+        G.modal.abrir('<h2>Listo ✓</h2><p>Se importaron <b>' + t.productos + '</b> productos, <b>' + t.categorias + '</b> categorías, <b>' + t.opciones +
+          '</b> opciones y <b>' + t.pedidos + '</b> pedidos (' + t.fotos + ' fotos copiadas)' + (res.reemplazo ? ', en lugar de la importación anterior' : '') + '.</p>' +
+          (res.avisos.length ? '<div class="alerta aviso"><ul>' + res.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>' : '') +
           '<p class="muted">Revisa el catálogo y los ajustes desde "Entrar a su panel". Los comprobantes antiguos quedan como enlaces a su Drive original.</p>' +
           '<div class="acciones" style="justify-content:flex-end"><button class="btn" id="iFin">Volver al negocio</button></div>');
         $('iFin').onclick = function () { recargar().then(function () { abrirDetalle(n.slug); }); };
