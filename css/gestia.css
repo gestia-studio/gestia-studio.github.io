@@ -486,3 +486,13 @@ div.demo-op { grid-template-columns: 96px 1fr; cursor: default; }
 .demo-op .demo-avance { color: var(--principal); font-weight: 600; }
 .demo-op .demo-avance:empty { display: none; }
 @media (max-width: 520px) { .demo-op { grid-template-columns: auto 1fr; } .demo-op img { display: none; } div.demo-op { grid-template-columns: 1fr; } }
+
+/* ---------- portada de Gestia (index sin negocio): tiendas de ejemplo ---------- */
+.gestia-ejemplos-titulo { font-size: 1.05rem; margin: 2em 0 .8em; }
+.gestia-ejemplos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: left; }
+.gestia-ejemplos a { display: grid; gap: 2px; padding: 8px; border: 1px solid var(--borde); border-radius: 14px; background: var(--blanco); color: var(--tinta); text-decoration: none; box-shadow: var(--sombra); }
+.gestia-ejemplos a:hover { border-color: var(--principal); }
+.gestia-ejemplos img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 9px; margin-bottom: 6px; }
+.gestia-ejemplos span { font-size: .82rem; color: var(--gris); }
+.gestia-ejemplos + p { margin-top: 1.2em; }
+@media (max-width: 620px) { .gestia-ejemplos { grid-template-columns: 1fr; } }
