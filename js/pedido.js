@@ -11,6 +11,8 @@
     'Entregado': 'Tu pedido fue entregado. ¡Gracias!',
     'Cancelado': 'Este pedido fue cancelado.'
   };
+  // Un personalizado que se conversa: primero la propuesta, después el pago.
+  var NOMBRE_CONVERSAR = { 'Nuevo': 'Por conversar', 'Confirmado': 'Propuesta aceptada' };
   var D = null;
 
   function error(msg) {
@@ -37,12 +39,15 @@
     var p = D.pedido, m = D.negocio, pago = D.pago;
     var cancelado = p.estado === 'Cancelado';
     var i = PASOS.indexOf(p.estado);
+    var canal = p.contacto === 'instagram' ? 'Instagram' : 'WhatsApp';
+    var nombreEstado = function (e) { return (p.conversar && NOMBRE_CONVERSAR[e]) || e; };
+    var texto = p.por_conversar ? 'Recibimos tu idea. Te escribiremos por ' + canal + ' para conversar tu diseño y enviarte la propuesta.' : TEXTO_ESTADO[p.estado] || '';
     var html = '<div class="card"><div class="fila-titulo"><h2>Pedido ' + esc(p.id) + '</h2>' +
-      '<span class="chip ' + (cancelado ? 'error' : p.estado === 'Entregado' ? 'ok' : 'marca') + '">' + esc(p.estado) + '</span></div>' +
-      '<p class="muted" style="margin:0 0 1em">Hola ' + esc(p.nombre) + '. ' + esc(TEXTO_ESTADO[p.estado] || '') + '</p>';
+      '<span class="chip ' + (cancelado ? 'error' : p.estado === 'Entregado' ? 'ok' : 'marca') + '">' + esc(nombreEstado(p.estado)) + '</span></div>' +
+      '<p class="muted" style="margin:0 0 1em">Hola ' + esc(p.nombre) + '. ' + esc(texto) + '</p>';
     if (!cancelado) {
       html += '<ol class="linea-tiempo">' + PASOS.map(function (e, j) {
-        return '<li class="' + (j < i ? 'hecho' : j === i ? 'actual' : '') + '"><span></span>' + esc(e) + '</li>';
+        return '<li class="' + (j < i ? 'hecho' : j === i ? 'actual' : '') + '"><span></span>' + esc(nombreEstado(e)) + '</li>';
       }).join('') + '</ol>';
     }
     html += '</div>';
@@ -62,11 +67,16 @@
       (p.fecha_entrega ? '<br><b>Día</b>: ' + esc(G.fechaLarga(p.fecha_entrega)) : '') + '</div>' +
       '<div class="totales"><span>Productos</span><span>' + G.clp(p.subtotal) + '</span>' +
       (p.despacho ? '<span>Despacho</span><span>' + G.clp(p.despacho) + '</span>' : '') +
-      '<span class="total">Total</span><span class="total">' + G.clp(p.total) + '</span></div></div>';
+      // Si la tienda acordó otro total (propuesta aceptada o precio cambiado), se muestra la diferencia.
+      (p.total !== p.subtotal + p.despacho ? '<span>' + (p.conversar ? 'Ajuste de la propuesta' : 'Ajuste acordado') + '</span><span>' +
+        (p.total > p.subtotal + p.despacho ? '+' : '−') + G.clp(Math.abs(p.total - p.subtotal - p.despacho)) + '</span>' : '') +
+      '<span class="total">' + (p.por_conversar ? 'Total estimado' : 'Total') + '</span><span class="total">' + G.clp(p.total) + '</span></div></div>';
 
-    var puedeSubir = pago.comprobante && !cancelado && p.pago !== 'Pagado';
-    html += '<div class="card"><div class="fila-titulo"><h2>Pago</h2>' + chipPago(p.pago) + '</div>';
-    if (p.pago === 'Pagado') html += '<p class="muted">Tu pago está confirmado. ¡Gracias!</p>';
+    var puedeSubir = pago.comprobante && !cancelado && p.pago !== 'Pagado' && !p.por_conversar;
+    html += '<div class="card"><div class="fila-titulo"><h2>Pago</h2>' + (p.por_conversar ? '' : chipPago(p.pago)) + '</div>';
+    if (p.por_conversar && !cancelado) {
+      html += '<p>Todavía no pagas. Primero conversamos tu diseño y, cuando estés de acuerdo con la propuesta, aquí verás el precio final y los datos para pagar.</p>';
+    } else if (p.pago === 'Pagado') html += '<p class="muted">Tu pago está confirmado. ¡Gracias!</p>';
     else if (!cancelado) {
       html += (pago.texto ? '<p>' + esc(pago.texto) + '</p>' : '') +
         (pago.banco ? '<div class="banco">' + esc(pago.banco) + '</div><div class="acciones" style="margin:.6em 0 1em"><button type="button" class="btn sec chico" id="copiarBanco">Copiar datos</button></div>' : '');

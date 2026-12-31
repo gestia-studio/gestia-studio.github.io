@@ -113,7 +113,7 @@
       { n: r.activos, t: 'Negocios activos' },
       { n: r.pausados, t: 'Pausados' },
       { n: G.clp(r.mensual), t: 'Mensualidades activas' }
-    ].concat(r.ejemplos ? [{ n: r.ejemplos, t: r.ejemplos === 1 ? 'Tienda de ejemplo' : 'Tiendas de ejemplo' }] : []).map(function (k) { return '<div class="kpi"><b>' + esc(k.n) + '</b><span>' + esc(k.t) + '</span></div>'; }).join('');
+    ].concat(r.propuestas ? [{ n: r.propuestas, t: 'En propuesta' }] : []).concat(r.ejemplos ? [{ n: r.ejemplos, t: r.ejemplos === 1 ? 'Tienda de ejemplo' : 'Tiendas de ejemplo' }] : []).map(function (k) { return '<div class="kpi"><b>' + esc(k.n) + '</b><span>' + esc(k.t) + '</span></div>'; }).join('');
     pintarLista();
   }
 
@@ -121,7 +121,7 @@
     var q = slugDe($('buscar').value).replace(/-/g, ' ');
     var est = $('filtroEstado').value;
     var lista = D.negocios.filter(function (n) {
-      if (est && n.estado !== est) return false;
+      if (est === 'pausado' ? n.estado !== 'pausado' : est && n.etapa !== est) return false;
       if (!q) return true;
       return slugDe([n.nombre, n.slug, n.dueno_nombre, n.dueno_email].join(' ')).replace(/-/g, ' ').indexOf(q) >= 0;
     });
@@ -131,12 +131,19 @@
     }
     $('lista').innerHTML = lista.length ? lista.map(function (n) {
       return '<button class="negocio-fila" data-slug="' + esc(n.slug) + '">' +
-        '<div><div class="nf-titulo">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span>' + (n.demo ? ' <span class="chip azul">Ejemplo</span>' : '') + '</div>' +
+        '<div><div class="nf-titulo">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span>' + chipEtapa(n, false) + '</div>' +
         '<div class="nf-meta">/' + esc(n.slug) + (n.dueno_nombre ? ' · ' + esc(n.dueno_nombre) : '') + '</div></div>' +
-        '<div class="nf-der">' + (n.demo ? '<b>Para mostrar</b>' : '<b>' + G.clp(n.mensualidad) + '</b>/mes') + '<br>' +
+        '<div class="nf-der">' + (n.etapa === 'ejemplo' ? '<b>Para mostrar</b>' : n.etapa === 'propuesta' ? '<b>En propuesta</b>' : '<b>' + G.clp(n.mensualidad) + '</b>/mes') + '<br>' +
         (n.ultimo_ingreso ? 'Entró ' + esc(G.fechaCorta(n.ultimo_ingreso)) : 'Aún no entra al panel') + '</div>' +
         '</button>';
     }).join('') : '<div class="vacio">Nada coincide con la búsqueda.</div>';
+  }
+
+  /** Ejemplo y Propuesta siempre; Oficial solo en la ficha (en la lista es lo normal). */
+  function chipEtapa(n, conOficial) {
+    if (n.etapa === 'ejemplo') return ' <span class="chip azul">Ejemplo</span>';
+    if (n.etapa === 'propuesta') return ' <span class="chip propuesta">Propuesta</span>';
+    return conOficial ? ' <span class="chip ok">Oficial</span>' : '';
   }
 
   function chipEstado(e) {
@@ -255,7 +262,8 @@
       '<hr class="separador"><label class="interruptor" style="margin-bottom:1em"><input type="checkbox" id="nDemo"><span>Tienda de ejemplo<br><small class="muted">Para mostrar en reuniones: no cuenta como cliente y puedes borrar sus pedidos de prueba.</small></span></label>' +
       '<div id="nCobro"><h3>Cobro</h3>' +
       '<div class="dos"><label class="campo"><span>Armado (CLP)</span><input type="number" id="nArmado" min="0" step="1000" placeholder="90000"></label>' +
-      '<label class="campo"><span>Mensualidad (CLP)</span><input type="number" id="nMensualidad" min="0" step="500" placeholder="12000"></label></div></div>' +
+      '<label class="campo"><span>Mensualidad (CLP)</span><input type="number" id="nMensualidad" min="0" step="500" placeholder="12000"></label></div>' +
+      '<p class="muted chico" style="margin-top:-.4em">Nace en <b>propuesta</b>: puedes llenarla y hacerle pedidos de prueba. Empieza a contar cuando la lances como oficial.</p></div>' +
       '<label class="campo"><span>Notas</span><textarea id="nNotas" rows="2" maxlength="1000" placeholder="Solo las ves tú"></textarea></label>' +
       '<div id="nError" class="alerta error oculto"></div>' +
       '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="nCancelar">Cancelar</button><button class="btn" id="nCrear">' + (origen ? 'Crear la copia' : 'Crear negocio') + '</button></div>' +
@@ -331,6 +339,39 @@
     };
   }
 
+  /** Propuesta → oficial: confirma el cobro y, si quiere, borra antes los pedidos de prueba. No hay vuelta atrás. */
+  function lanzar(n) {
+    var cat = n.plantilla === 'catalogo';
+    G.modal.abrir(
+      '<h2>Lanzar ' + esc(n.nombre) + ' como oficial</h2>' +
+      '<p>Desde ahora cuenta como cliente en tus mensualidades y <b>sus pedidos ya no se pueden borrar</b>. No hay vuelta atrás.</p>' +
+      '<form id="formLanzar">' +
+      (cat ? '<label class="interruptor" style="margin:.4em 0 1em"><input type="checkbox" id="lBorrar" checked><span>Borrar los pedidos de prueba antes de lanzar<br><small class="muted">Recomendado. La numeración de los pedidos vuelve a partir en 0001.</small></span></label>' : '') +
+      '<div class="dos"><label class="campo"><span>Armado (CLP)</span><input type="number" id="lArmado" min="0" step="1000" value="' + esc(n.armado || '') + '"></label>' +
+      '<label class="campo"><span>Mensualidad (CLP)</span><input type="number" id="lMensualidad" min="0" step="500" value="' + esc(n.mensualidad || '') + '"></label></div>' +
+      '<div id="lError" class="alerta error oculto"></div>' +
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="lVolver">Volver</button><button class="btn" id="lLanzar">Lanzar como oficial</button></div></form>', true);
+    $('lVolver').onclick = function () { abrirDetalle(n.slug); };
+    $('formLanzar').onsubmit = function (ev) {
+      ev.preventDefault();
+      G.mostrar('lError', false);
+      var listo = G.ocupado($('lLanzar'), 'Lanzando…');
+      llamar('estudio.lanzar', {
+        slug: n.slug, borrar_pruebas: cat && $('lBorrar').checked,
+        cambios: { armado: $('lArmado').value, mensualidad: $('lMensualidad').value }
+      }).then(function (r) {
+        listo();
+        G.toast(n.nombre + ' ya es oficial ✓' + (r.borrados ? ' (' + r.borrados + (r.borrados === 1 ? ' pedido de prueba borrado)' : ' pedidos de prueba borrados)') : ''));
+        return recargar().then(function () { abrirDetalle(n.slug); });
+      }).catch(function (e) {
+        listo();
+        if (e.codigo === 'sesion') return manejar(e);
+        $('lError').textContent = e.message;
+        G.mostrar('lError', true);
+      });
+    };
+  }
+
   /** Copia el catálogo, fotos, estilo y textos de otra tienda a n, que debe estar vacía (recién creada). */
   function copiarDe(n) {
     var otras = D.negocios.filter(function (x) { return x.slug !== n.slug && x.plantilla === n.plantilla; });
@@ -340,7 +381,7 @@
       '<p class="muted">Sirve para armar una propuesta partiendo de una tienda de ejemplo. Solo funciona si ' + esc(n.nombre) + ' todavía no tiene productos ni pedidos.</p>' +
       '<form id="formCopiar"><span class="etiqueta">Copiar desde</span><div class="demos-lista copiar-lista">' + otras.map(function (x, i) {
         return '<label class="copiar-op"><input type="radio" name="origen" value="' + esc(x.slug) + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + esc(x.nombre) + '</b>' +
-          (x.demo ? ' <span class="chip azul">Ejemplo</span>' : '') + '<small class="muted">…/?n=' + esc(x.slug) + '</small></span></label>';
+          chipEtapa(x, false) + '<small class="muted">…/?n=' + esc(x.slug) + '</small></span></label>';
       }).join('') + '</div>' +
       '<div id="cInfo"></div>' +
       '<p class="muted chico">' + esc(n.nombre) + ' mantiene su nombre, WhatsApp, Instagram y logo. La portada se reemplaza por la copiada.</p>' +
@@ -371,6 +412,51 @@
         if (e.codigo === 'sesion') return manejar(e);
         $('cError').textContent = e.message;
         G.mostrar('cError', true);
+      });
+    };
+  }
+
+  /** Carga una propuesta de propuestas.js (estilo, textos, productos con dibujos y pedidos de prueba) en una tienda en propuesta vacía. */
+  function llenarConPropuesta(n) {
+    var lista = G.propuestas.lista;
+    G.modal.abrir(
+      '<h2>Llenar ' + esc(n.nombre) + ' con una propuesta</h2>' +
+      '<p class="muted">Para la primera reunión: la tienda queda armada con contenido de muestra y algunos pedidos de prueba, y después la ajustan juntos con sus fotos, textos y precios. Solo funciona si ' + esc(n.nombre) + ' todavía no tiene productos ni pedidos.</p>' +
+      '<form id="formPropuesta"><div class="demos-lista copiar-lista">' + lista.map(function (p, i) {
+        return '<label class="copiar-op"><input type="radio" name="propuesta" value="' + esc(p.clave) + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + esc(p.nombre) + '</b>' +
+          (p.para ? '<small class="muted">Pensada para ' + esc(p.para) + '</small>' : '') + '<small class="muted">' + esc(p.resumen) + '</small></span></label>';
+      }).join('') + '</div>' +
+      '<p class="muted chico">' + esc(n.nombre) + ' mantiene su nombre, WhatsApp e Instagram (y su logo, si ya tiene uno). Cambian el estilo, los colores, los textos y la portada. Los pedidos de prueba se borran con «Borrar pedidos de prueba» o al lanzarla como oficial.</p>' +
+      '<p id="pAvance" class="muted centro oculto"></p>' +
+      '<div id="pError" class="alerta error oculto"></div>' +
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="pVolver">Volver</button><button class="btn" id="pLlenar">Llenar</button></div></form>', true);
+    $('pVolver').onclick = function () { abrirDetalle(n.slug); };
+    $('formPropuesta').onsubmit = function (ev) {
+      ev.preventDefault();
+      var r = document.querySelector('input[name=propuesta]:checked');
+      var prop = lista.filter(function (p) { return r && p.clave === r.value; })[0];
+      if (!prop) return;
+      G.mostrar('pError', false);
+      G.mostrar('pAvance', true);
+      $('pVolver').disabled = true;
+      var listo = G.ocupado($('pLlenar'), 'Llenando… (puede tardar un par de minutos)');
+      G.demos.llenarPropuesta(prop, n, { llamar: llamar, avance: function (t) { $('pAvance').textContent = t; } }).then(function (res) {
+        listo();
+        G.sesion.guardar('panel:' + n.slug, res.token, res.vence);
+        G.modal.abrir('<div class="centro" style="font-size:2.2rem">✓</div><h2 class="centro">Propuesta lista</h2>' +
+          '<p class="centro">' + esc(n.nombre) + ' ahora tiene ' + res.productos + ' productos en ' + res.categorias + ' categorías y ' + res.pedidos.length + (res.pedidos.length === 1 ? ' pedido de prueba.' : ' pedidos de prueba.') + '</p>' +
+          (res.avisos.length ? '<div class="alerta aviso">' + res.avisos.map(esc).join('<br>') + '</div>' : '') +
+          '<p class="muted centro">Las temporadas que todavía no empiezan quedan programadas: se ven en su panel y aparecen solas en la página.</p>' +
+          '<div class="acciones" style="justify-content:center"><a class="btn sec" target="_blank" rel="noopener" href="' + esc(G.urlPublica(n.slug)) + '">Ver página ↗</a>' +
+          '<a class="btn sec" target="_blank" rel="noopener" href="' + esc(G.urlPanel(n.slug)) + '">Ver su panel ↗</a><button class="btn" id="pFicha">Volver a la ficha</button></div>', true);
+        $('pFicha').onclick = function () { abrirDetalle(n.slug); };
+      }).catch(function (e) {
+        listo();
+        $('pVolver').disabled = false;
+        G.mostrar('pAvance', false);
+        if (e.codigo === 'sesion') return manejar(e);
+        $('pError').textContent = e.message;
+        G.mostrar('pError', true);
       });
     };
   }
@@ -456,8 +542,10 @@
     var url = G.urlPublica(n.slug), panel = G.urlPanel(n.slug);
     var qr = G.qr(url, 5);
     G.modal.abrir(
-      '<h2 style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;padding-right:40px">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span>' + (n.demo ? ' <span class="chip azul">Ejemplo</span>' : '') + '</h2>' +
-      (n.demo && n.plantilla === 'catalogo' ? '<div class="alerta aviso" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>Tienda de ejemplo. Después de cada reunión puedes borrar los pedidos de prueba.</span><button class="btn chico" id="dRestablecer">Restablecer demo</button></div>' : '') +
+      '<h2 style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;padding-right:40px">' + esc(n.nombre) + ' ' + chipEstado(n.estado) + ' <span class="chip marca">' + esc(n.plantilla_nombre) + '</span>' + chipEtapa(n, true) + '</h2>' +
+      (n.etapa === 'ejemplo' && n.plantilla === 'catalogo' ? '<div class="alerta aviso etapa-caja"><span>Tienda de ejemplo. Después de cada reunión puedes borrar los pedidos de prueba.</span><button class="btn chico" id="dRestablecer">Restablecer demo</button></div>' : '') +
+      (n.etapa === 'propuesta' ? '<div class="alerta info etapa-caja"><span><b>En propuesta.</b> Sus pedidos son de prueba y puedes borrarlos. Cuando esté lista, lánzala como oficial: desde ahí cuenta como cliente y sus pedidos ya no se borran.</span>' +
+        '<span class="acciones">' + (n.plantilla === 'catalogo' ? '<button class="btn sec chico" id="dRestablecer">Borrar pedidos de prueba</button>' : '') + '<button class="btn chico" id="dLanzar">Lanzar como oficial</button></span></div>' : '') +
       '<p class="muted">Creado ' + esc(G.fechaCorta(n.creado)) + ' · ' + (n.ultimo_ingreso ? 'último ingreso del dueño ' + esc(G.fechaCorta(n.ultimo_ingreso)) : 'el dueño aún no entra al panel') + '</p>' +
       '<div class="detalle-enlaces"><div>' +
       '<span class="etiqueta">Página para sus clientes</span><div class="enlace-caja" style="margin:.35em 0 .8em"><input type="text" readonly value="' + esc(url) + '"><button class="btn chico" data-copiar="' + esc(url) + '">Copiar</button></div>' +
@@ -476,6 +564,7 @@
       (n.plantilla === 'catalogo' && !n.demo ? '<button class="btn sec chico" id="dImportar">Importar desde galletas</button>' : '') +
       '<button class="btn sec chico" id="dDuplicar">Duplicar como tienda nueva</button>' +
       '<button class="btn sec chico" id="dCopiarDe">Copiar contenido de otra tienda</button>' +
+      (n.etapa === 'propuesta' && n.plantilla === 'catalogo' ? '<button class="btn sec chico" id="dPropuesta">Llenar con una propuesta</button>' : '') +
       (n.estado === 'activo' ? '<button class="btn peligro chico" id="dPausar">Pausar</button>' : '<button class="btn chico" id="dPausar">Reactivar</button>') +
       '</div>' +
       '<hr class="separador"><h3>Dueño y cobro</h3><form id="formEditar">' +
@@ -526,10 +615,12 @@
     if ($('dImportar')) $('dImportar').onclick = function () { importar(n); };
     $('dDuplicar').onclick = function () { formNegocio(n); };
     $('dCopiarDe').onclick = function () { copiarDe(n); };
+    if ($('dPropuesta')) $('dPropuesta').onclick = function () { llenarConPropuesta(n); };
 
+    if ($('dLanzar')) $('dLanzar').onclick = function () { lanzar(n); };
     if ($('dRestablecer')) $('dRestablecer').onclick = function () {
-      if (!confirm('¿Borrar todos los pedidos de prueba de ' + n.nombre + '? El catálogo y los ajustes quedan igual, el stock vuelve a como estaba y la página queda abierta.')) return;
-      var listo = G.ocupado(this, 'Restableciendo…');
+      if (!confirm('¿Borrar todos los pedidos de prueba de ' + n.nombre + '? El catálogo y los ajustes quedan igual y el stock vuelve a como estaba' + (n.etapa === 'ejemplo' ? '; la página queda abierta.' : '.'))) return;
+      var listo = G.ocupado(this, 'Borrando…');
       llamar('estudio.restablecerDemo', { slug: n.slug }).then(function (r) {
         listo();
         G.toast(r.borrados ? 'Listo ✓ ' + r.borrados + (r.borrados === 1 ? ' pedido de prueba borrado' : ' pedidos de prueba borrados') : 'No había pedidos de prueba');

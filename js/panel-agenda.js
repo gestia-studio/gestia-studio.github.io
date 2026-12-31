@@ -222,7 +222,7 @@
       '<span class="ag-ped-titulo"><b>' + esc(p.id) + '</b> · ' + esc(p.nombre) + '</span>' +
       '<span class="pf-meta">' + esc(u.resumenItems(p)) + '</span>' +
       (lugar ? '<span class="pf-meta">' + esc(lugar) + '</span>' : '') +
-      '<span class="pf-chips">' + u.chipEstado(p.estado) + u.chipPago(p.pago) + '<b>' + G.clp(p.total) + '</b></span></button>' +
+      '<span class="pf-chips">' + u.chipsPedido(p) + '<b>' + G.clp(p.total) + '</b></span></button>' +
       (botones ? '<div class="ag-ped-botones">' + botones + '</div>' : '') + '</div>';
   }
 

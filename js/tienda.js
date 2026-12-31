@@ -11,7 +11,7 @@
     S = {
       slug: slug, m: r.negocio, cat: cat, prod: {}, lineas: [], sig: 1, paso: 'elegir',
       entrega: { tipo: cat.entregas.length === 1 ? cat.entregas[0] : '', zona: '', direccion: '' },
-      fecha: '', mes: '', refs: [], comprobante: null, cliente: { nombre: '', telefono: '', instagram: '' }, comentario: '',
+      fecha: '', mes: '', refs: [], comprobante: null, cliente: { nombre: '', telefono: '', instagram: '' }, comentario: '', contacto: '',
       enviando: false, listo: null
     };
     cat.productos.forEach(function (p) { S.prod[p.id] = p; });
@@ -48,6 +48,10 @@
     return z ? z.costo : 0;
   }
   function hayPersonalizado() { return S.lineas.some(function (l) { return S.prod[l.producto].personalizable; }); }
+  /** Hay algo que se conversa antes de pagar: el pedido entero espera la propuesta (sin pago ni comprobante). */
+  function hayConversar() { return S.lineas.some(function (l) { return S.prod[l.producto].conversar; }); }
+  /** Canales para conversar el diseño: WhatsApp siempre; Instagram si la tienda lo pide. */
+  function canales() { return S.cat.cliente.instagram !== 'no' ? ['whatsapp', 'instagram'] : ['whatsapp']; }
   function quedan(p) { return p.stock === null || p.encargo_dias ? Infinity : p.stock - cantidadDe(p.id); }
   /** Cuántas unidades de un producto van a pedido (lo que pasa del stock, o todo si no maneja stock). */
   function aPedido(p) {
@@ -63,7 +67,7 @@
   }
   function precioTexto(p) {
     var distintos = p.variantes.some(function (v) { return v.precio !== p.precio_desde; });
-    return (distintos ? 'Desde ' : '') + G.clp(p.precio_desde);
+    return (distintos || p.conversar ? 'Desde ' : '') + G.clp(p.precio_desde);
   }
 
   function detalleTexto(l) {
@@ -112,6 +116,7 @@
     var chips = '';
     if (p.unidad) chips += '<span class="chip">' + esc(p.unidad) + '</span>';
     if (p.minimo > 1) chips += '<span class="chip">Mínimo ' + p.minimo + '</span>';
+    if (p.conversar) chips += '<span class="chip">Lo conversamos antes de pagar</span>';
     if (p.encargo_dias) {
       chips += p.stock > 0 ? '<span class="chip ok">' + p.stock + ' disponible' + (p.stock > 1 ? 's' : '') + '</span><span class="chip">Luego a pedido · ' + esc(p.plazo) + '</span>'
         : '<span class="chip">A pedido · ' + esc(p.plazo) + '</span>';
@@ -169,6 +174,7 @@
         var ap = aPedido(p);
         nota = '<div class="t-detalle t-encargo">' + (ap >= cantidadDe(p.id) ? 'A pedido' : ap + ' a pedido') + ' · se elabora en ' + esc(p.plazo) + '</div>';
       }
+      if (p.conversar) nota += '<div class="t-detalle t-encargo">Precio final al conversar tu propuesta</div>';
       return '<div class="linea"><div><b>' + l.cantidad + ' × ' + esc(p.nombre) + '</b>' +
         (d ? '<div class="t-detalle">' + esc(d) + '</div>' : '') + nota +
         (editable ? '<div class="acciones-linea">' + (configurable(p) ? '<button type="button" class="boton-texto" data-editar="' + l.key + '">Cambiar</button>' : '') +
@@ -181,7 +187,7 @@
     var d = costoDespacho(), s = subtotal();
     return '<div class="totales"><span>Productos</span><span>' + G.clp(s) + '</span>' +
       (S.entrega.tipo === 'despacho' ? '<span>Despacho' + (S.entrega.zona ? ' a ' + esc(S.entrega.zona) : '') + '</span><span>' + (S.entrega.zona ? G.clp(d) : '—') + '</span>' : '') +
-      '<span class="total">Total</span><span class="total">' + G.clp(s + d) + '</span></div>';
+      '<span class="total">' + (hayConversar() ? 'Total estimado' : 'Total') + '</span><span class="total">' + G.clp(s + d) + '</span></div>';
   }
 
   // ---------- barra inferior ----------
@@ -193,7 +199,7 @@
     if (!ver) return;
     var s = subtotal(), u = unidades(), min = S.cat.pedido_minimo;
     var faltaMinimo = min > 0 && s < min;
-    var boton = S.paso === 'datos' ? 'Enviar pedido' : 'Continuar';
+    var boton = S.paso === 'datos' ? (hayConversar() ? 'Enviar solicitud' : 'Enviar pedido') : 'Continuar';
     var nota = faltaMinimo ? 'Compra mínima ' + G.clp(min) : u + (u === 1 ? ' producto' : ' productos');
     b.innerHTML = '<div><div class="bp-texto"><b>' + G.clp(s + costoDespacho()) + '</b>' + esc(nota) + '</div>' +
       (S.paso !== 'elegir' ? '<button type="button" class="btn sec" id="bpAtras">Atrás</button>' : '') +
@@ -309,7 +315,11 @@
       }
       html += '</div>';
     });
-    if (p.personalizable) {
+    if (p.conversar) {
+      html += '<label class="campo"><span>Cuéntanos tu idea</span><textarea name="descripcion" rows="4" maxlength="2000" placeholder="Diseño, colores, nombres, ocasión…">' +
+        esc(linea ? linea.descripcion : '') + '</textarea><small>También puedes mandarnos fotos de lo que te gustaría en el último paso. ' +
+        'No pagas todavía: lo conversamos por chat y te enviamos la propuesta con el precio final.</small></label>';
+    } else if (p.personalizable) {
       html += '<label class="campo"><span>Cuéntanos qué quieres *</span><textarea name="descripcion" rows="4" maxlength="2000" placeholder="Diseño, colores, nombres, ocasión…">' +
         esc(linea ? linea.descripcion : '') + '</textarea><small>Después, al poner tus datos, puedes subir fotos de referencia.</small></label>';
     }
@@ -338,7 +348,7 @@
     }
     function total() {
       var x = leer();
-      $('cTotal').textContent = G.clp(x.cantidad * precioLinea({ producto: id, variante: x.variante, opciones: x.opciones }));
+      $('cTotal').textContent = (p.conversar ? 'desde ' : '') + G.clp(x.cantidad * precioLinea({ producto: id, variante: x.variante, opciones: x.opciones }));
     }
     f.addEventListener('input', total);
     f.addEventListener('change', total);
@@ -350,7 +360,7 @@
       var x = leer(), errores = [];
       if (p.variantes.length && !x.variante) errores.push('Elige ' + p.variante_nombre.toLowerCase() + '.');
       ops.forEach(function (o) { if (o.obligatorio && !x.opciones[o.id]) errores.push('Elige ' + o.campo.toLowerCase() + '.'); });
-      if (p.personalizable && x.descripcion.length < 10) errores.push('Cuéntanos con más detalle lo que quieres.');
+      if (p.personalizable && !p.conversar && x.descripcion.length < 10) errores.push('Cuéntanos con más detalle lo que quieres.');
       if (x.cantidad < p.minimo) errores.push('La cantidad mínima es ' + p.minimo + '.');
       var disponibles = quedan(p) + (linea ? linea.cantidad : 0);
       if (x.cantidad > disponibles) errores.push(disponibles > 0 ? 'Solo quedan ' + disponibles + '.' : 'No quedan más.');
@@ -464,12 +474,17 @@
       '<input type="tel" id="dTelefono" autocomplete="tel" placeholder="+56 9 1234 5678" value="' + esc(c.telefono) + '"></label>' +
       (cat.cliente.instagram !== 'no' ? '<label class="campo"><span>Instagram' + (cat.cliente.instagram === 'obligatorio' ? ' *' : '') + '</span>' +
         '<input type="text" id="dInstagram" autocapitalize="none" placeholder="@tuusuario" value="' + esc(c.instagram) + '"></label>' : '') + '</div>' +
+      (hayConversar() && canales().length > 1 ? '<div class="campo"><span>¿Por dónde prefieres conversar tu diseño? *</span><div class="opciones-pills">' +
+        [['whatsapp', 'WhatsApp'], ['instagram', 'Instagram']].map(function (x) {
+          return '<label class="pill"><input type="radio" name="contacto" value="' + x[0] + '"' + (S.contacto === x[0] ? ' checked' : '') + '>' + x[1] + '</label>';
+        }).join('') + '</div></div>' : '') +
       '<label class="campo"><span>¿Algo más que debamos saber?</span><textarea id="dComentario" rows="2" maxlength="1000">' + esc(S.comentario) + '</textarea></label>' +
       '<label class="trampa" aria-hidden="true">No escribas aquí <input type="text" id="dWeb" tabindex="-1" autocomplete="off"></label></form></div>';
 
     if (hayPersonalizado()) {
-      html += '<div class="card"><h2>Fotos de referencia <small class="muted">(opcional)</small></h2>' +
-        '<p class="muted">Si tienes ideas o ejemplos, súbelos aquí (hasta ' + cat.max_referencias + ').</p>' +
+      html += '<div class="card"><h2>Fotos de referencia' + (hayConversar() ? '' : ' <small class="muted">(opcional)</small>') + '</h2>' +
+        '<p class="muted">' + (hayConversar() ? 'Sube fotos de lo que te gustaría (hasta ' + cat.max_referencias + '). Con tus fotos o con lo que nos contaste nos basta para empezar a conversar.'
+          : 'Si tienes ideas o ejemplos, súbelos aquí (hasta ' + cat.max_referencias + ').') + '</p>' +
         '<div class="refs" id="refs"></div>' +
         '<label class="btn sec chico subir" id="btnRefs">Subir fotos<input type="file" id="dRefs" accept="image/*" multiple></label></div>';
     }
@@ -477,7 +492,9 @@
     html += carritoHtml(false).replace('<h2>Tu pedido</h2>', '<h2>Resumen</h2>').replace(/<\/div>$/, '') +
       '<hr class="separador">' + entregaResumen() + totalesHtml() + '</div>';
 
-    if (cat.pago.texto || cat.pago.banco || cat.pago.comprobante) {
+    if (hayConversar()) {
+      html += '<div class="card"><h2>Pago</h2><p>No pagas todavía. Te escribiremos para conversar tu diseño y, cuando estés de acuerdo con la propuesta, te enviamos el enlace para pagar.</p></div>';
+    } else if (cat.pago.texto || cat.pago.banco || cat.pago.comprobante) {
       html += '<div class="card"><h2>Pago</h2>' + (cat.pago.texto ? '<p>' + esc(cat.pago.texto) + '</p>' : '') +
         (cat.pago.banco ? '<div class="banco">' + esc(cat.pago.banco) + '</div><div class="acciones" style="margin:.6em 0 1em"><button type="button" class="btn sec chico" id="copiarBanco">Copiar datos</button></div>' : '');
       if (cat.pago.comprobante) {
@@ -539,6 +556,8 @@
       S.cliente.nombre = $('dNombre').value;
       S.cliente.telefono = $('dTelefono').value;
       if ($('dInstagram')) S.cliente.instagram = $('dInstagram').value;
+      var ct = document.querySelector('input[name=contacto]:checked');
+      if (ct) S.contacto = ct.value;
       S.comentario = $('dComentario').value;
     }
   }
@@ -549,13 +568,23 @@
     if (c.nombre.trim().length < 2) errores.push('Escribe tu nombre.');
     if (cat.cliente.telefono === 'obligatorio' && !c.telefono.trim()) errores.push('Escribe tu WhatsApp.');
     if (cat.cliente.instagram === 'obligatorio' && !c.instagram.trim()) errores.push('Escribe tu Instagram.');
+    var conversar = hayConversar();
+    var contacto = canales().length === 1 ? 'whatsapp' : S.contacto;
+    if (conversar) {
+      if (!contacto) errores.push('Elige por dónde prefieres conversar tu diseño.');
+      else if (contacto === 'whatsapp' && !c.telefono.trim() && cat.cliente.telefono !== 'obligatorio') errores.push('Escribe tu WhatsApp para conversar tu diseño.');
+      else if (contacto === 'instagram' && !c.instagram.trim() && cat.cliente.instagram !== 'obligatorio') errores.push('Escribe tu Instagram para conversar tu diseño.');
+      var sinIdea = S.lineas.some(function (l) { return S.prod[l.producto].conversar && String(l.descripcion || '').trim().length < 10; });
+      if (sinIdea && !S.refs.length) errores.push('Cuéntanos tu idea o sube al menos una foto de referencia.');
+    }
     if (errores.length) return mostrarErrores(errores);
     G.mostrar('dErrores', false);
     var datos = {
       items: S.lineas.map(function (l) { return { producto: l.producto, cantidad: l.cantidad, variante: l.variante || '', opciones: l.opciones, descripcion: l.descripcion }; }),
       entrega: S.entrega, fecha: S.fecha, cliente: c, comentario: S.comentario, web: $('dWeb') ? $('dWeb').value : '',
+      contacto: conversar ? contacto : '',
       archivos: {
-        comprobante: S.comprobante ? { nombre: S.comprobante.nombre, tipo: S.comprobante.tipo, base64: S.comprobante.base64 } : null,
+        comprobante: S.comprobante && !conversar ? { nombre: S.comprobante.nombre, tipo: S.comprobante.tipo, base64: S.comprobante.base64 } : null,
         referencias: hayPersonalizado() ? S.refs.map(function (a) { return { nombre: a.nombre, tipo: a.tipo, base64: a.base64 }; }) : []
       }
     };
@@ -590,8 +619,8 @@
       return '• ' + it.cantidad + ' × ' + it.nombre + (d ? ' (' + d + ')' : '') + (it.detalle && it.detalle.a_pedido ? ' · a pedido' : '');
     });
     var entrega = p.entrega === 'despacho' ? 'Despacho a ' + p.zona : p.entrega === 'retiro' ? 'Retiro' : 'Por coordinar';
-    return '¡Hola ' + (S.m.nombre || '') + '! Acabo de hacer el pedido ' + p.id + ' 🛍️\n' + lineas.join('\n') +
-      '\nTotal: ' + G.clp(p.total) + '\nEntrega: ' + entrega + (p.fecha_entrega ? ' · ' + G.fechaLarga(p.fecha_entrega) : '') +
+    return '¡Hola ' + (S.m.nombre || '') + '! Acabo de ' + (p.conversar ? 'enviarte la solicitud ' : 'hacer el pedido ') + p.id + ' 🛍️\n' + lineas.join('\n') +
+      '\n' + (p.conversar ? 'Total estimado: ' : 'Total: ') + G.clp(p.total) + '\nEntrega: ' + entrega + (p.fecha_entrega ? ' · ' + G.fechaLarga(p.fecha_entrega) : '') +
       '\nMi pedido: ' + url;
   }
 
@@ -603,10 +632,18 @@
       ? '<a class="btn wa ancho" target="_blank" rel="noopener" href="' + esc(G.waLink(m.whatsapp, msg)) + '">Avisar por WhatsApp</a>'
       : m.instagram ? '<div class="acciones" style="justify-content:center"><button type="button" class="btn" id="lCopiarMsg">Copiar mensaje</button>' +
         '<a class="btn sec" target="_blank" rel="noopener" href="https://ig.me/m/' + esc(m.instagram) + '">Abrir Instagram</a></div>' : '';
-    var html = '<div class="card t-listo"><div class="icono">✅</div><h2>¡Pedido recibido!</h2>' +
-      '<p>Tu número de pedido es <b>' + esc(p.id) + '</b>. Total: <b>' + G.clp(p.total) + '</b>.</p>' +
-      (contacto ? '<p class="muted">Para terminar, avísale a ' + esc(m.nombre || 'la tienda') + ':</p>' + contacto : '') +
-      '<hr class="separador"><p class="muted">Con este enlace puedes ver cómo va tu pedido' + (S.cat.pago.comprobante && !p.comprobantes ? ' y subir el comprobante de pago' : '') + ':</p>' +
+    var canal = p.contacto === 'instagram' ? 'Instagram' : 'WhatsApp';
+    var html = p.conversar
+      ? '<div class="card t-listo"><div class="icono">✅</div><h2>¡Solicitud recibida!</h2>' +
+        '<p>Tu número es <b>' + esc(p.id) + '</b>. ' + esc(m.nombre || 'La tienda') + ' te escribirá por <b>' + canal + '</b> para conversar tu diseño.</p>' +
+        '<p class="muted">No pagas todavía: cuando estés de acuerdo con la propuesta te enviamos el precio final y cómo pagar.</p>' +
+        (contacto ? '<p class="muted">Si quieres adelantarte, escríbele tú:</p>' + contacto : '') +
+        '<hr class="separador"><p class="muted">Con este enlace puedes ver tu solicitud:</p>'
+      : '<div class="card t-listo"><div class="icono">✅</div><h2>¡Pedido recibido!</h2>' +
+        '<p>Tu número de pedido es <b>' + esc(p.id) + '</b>. Total: <b>' + G.clp(p.total) + '</b>.</p>' +
+        (contacto ? '<p class="muted">Para terminar, avísale a ' + esc(m.nombre || 'la tienda') + ':</p>' + contacto : '') +
+        '<hr class="separador"><p class="muted">Con este enlace puedes ver cómo va tu pedido' + (S.cat.pago.comprobante && !p.comprobantes ? ' y subir el comprobante de pago' : '') + ':</p>';
+    html +=
       '<div class="acciones" style="justify-content:center"><a class="btn sec" href="' + esc(url) + '">Ver mi pedido</a>' +
       '<button type="button" class="btn sec" id="lCopiar">Copiar enlace</button></div>' +
       '<p style="margin-top:1.4em"><button type="button" class="boton-texto" id="lOtro">Hacer otro pedido</button></p></div>';

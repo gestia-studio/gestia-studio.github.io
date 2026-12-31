@@ -9,7 +9,7 @@
   G.panelCatalogo = {
     pintar: pintar, pintarInicio: pintarInicio, datosAjustes: datosAjustes,
     // lo que usa la agenda (panel-agenda.js)
-    u: { chipEstado: chipEstado, chipPago: chipPago, telefono: telefono, activo: activo, resumenItems: resumenItems, refrescar: refrescar, bloqueo: bloqueo }
+    u: { chipEstado: chipEstado, chipPago: chipPago, chipsPedido: chipsPedido, telefono: telefono, activo: activo, resumenItems: resumenItems, refrescar: refrescar, bloqueo: bloqueo }
   };
 
   function D() { return G.panel.datos(); }
@@ -45,6 +45,9 @@
   var COLOR_PAGO = { 'Pendiente': 'aviso', 'Comprobante recibido': 'azul', 'Pagado': 'ok' };
   function chipEstado(e) { return '<span class="chip ' + (COLOR_ESTADO[e] || '') + '">' + esc(e) + '</span>'; }
   function chipPago(p) { return '<span class="chip ' + (COLOR_PAGO[p] || '') + '">' + esc(p === 'Comprobante recibido' ? 'Revisar pago' : p) + '</span>'; }
+  /** Personalizado que se conversa y todavía sin propuesta aceptada: no se cobra aún. */
+  function porConversar(p) { return !!p.conversar && p.estado === 'Nuevo'; }
+  function chipsPedido(p) { return porConversar(p) ? '<span class="chip propuesta">Por conversar</span>' : chipEstado(p.estado) + chipPago(p.pago); }
   function telefono(t) { return t ? '+' + String(t).replace(/^56(9)(\d{4})(\d{4})$/, '56 $1 $2 $3') : ''; }
   function esUrl(x) { return /^https?:\/\//.test(x); }
   function activo(p) { return p.estado !== 'Entregado' && p.estado !== 'Cancelado'; }
@@ -67,7 +70,7 @@
       nuevos: ps.filter(function (p) { return p.estado === 'Nuevo'; }).length,
       pagos: vivos.filter(function (p) { return p.pago === 'Comprobante recibido'; }).length,
       semana: vivos.filter(function (p) { return activo(p) && p.fecha_entrega && p.fecha_entrega >= h && p.fecha_entrega <= semana; }).length,
-      cobrar: vivos.filter(function (p) { return p.pago !== 'Pagado'; }).reduce(function (s, p) { return s + p.total; }, 0)
+      cobrar: vivos.filter(function (p) { return p.pago !== 'Pagado' && !porConversar(p); }).reduce(function (s, p) { return s + p.total; }, 0)
     };
   }
 
@@ -139,7 +142,7 @@
     var q = F.buscar.trim().toLowerCase();
     var lista = D().pedidos.filter(function (p) {
       if (F.estado === 'activos' ? !activo(p) : F.estado && p.estado !== F.estado) return false;
-      if (F.pago === 'porcobrar' ? p.pago === 'Pagado' || p.estado === 'Cancelado' : F.pago && p.pago !== F.pago) return false;
+      if (F.pago === 'porcobrar' ? p.pago === 'Pagado' || p.estado === 'Cancelado' || porConversar(p) : F.pago && p.pago !== F.pago) return false;
       if (q && [p.id, p.nombre, p.telefono, p.instagram].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
@@ -161,7 +164,7 @@
       '<div class="pf-titulo">' + esc(p.id) + ' · ' + esc(p.nombre) + '</div>' +
       '<div class="pf-meta">' + esc(resumenItems(p)) + '</div>' +
       '<div class="pf-meta">' + esc(entrega) + (p.fecha_entrega ? ' · ' + esc(G.fechaLarga(p.fecha_entrega)) : '') + '</div></div>' +
-      '<div class="pf-der"><b>' + G.clp(p.total) + '</b><div class="pf-chips">' + chipEstado(p.estado) + chipPago(p.pago) + '</div></div></button>';
+      '<div class="pf-der"><b>' + G.clp(p.total) + '</b><div class="pf-chips">' + chipsPedido(p) + '</div></div></button>';
   }
 
   function pintarPedidos() {
@@ -242,6 +245,7 @@
     var p = D().pedidos.filter(function (x) { return x.id === id; })[0];
     if (!p) return;
     var estadoSel = p.estado;
+    var conversando = porConversar(p);
     var items = p.items.map(function (i) {
       var d = i.detalle, partes = [];
       if (d) {
@@ -264,7 +268,7 @@
     if (p.instagram) contacto.push('<a target="_blank" rel="noopener" href="' + esc(G.igLink(p.instagram)) + '">@' + esc(p.instagram) + '</a>');
     var entrega = p.entrega === 'despacho' ? 'Despacho a ' + esc(p.zona) : p.entrega === 'retiro' ? 'Retiro' : 'Por coordinar';
 
-    var html = '<div class="fila-titulo"><h2>' + esc(p.id) + '</h2><span id="mChips">' + chipEstado(p.estado) + chipPago(p.pago) + '</span></div>' +
+    var html = '<div class="fila-titulo"><h2>' + esc(p.id) + '</h2><span id="mChips">' + chipsPedido(p) + '</span></div>' +
       '<p class="muted" style="margin-top:-.2em">Recibido el ' + esc(G.fechaCorta(p.creado)) + '</p>' +
       '<dl class="datos-lista"><dt>Cliente</dt><dd><b>' + esc(p.nombre) + '</b>' + (contacto.length ? ' · ' + contacto.join(' · ') : '') + '</dd>' +
       '<dt>Entrega</dt><dd>' + entrega + (p.entrega === 'despacho' ? '<br><span id="mDirTxt">' + esc(p.direccion) + '</span>' : '') + '</dd>' +
@@ -275,7 +279,20 @@
       (p.despacho ? '<span>Despacho</span><span>' + G.clp(p.despacho) + '</span>' : '') +
       '<span class="total">Total</span><span class="total">' + G.clp(p.total) + '</span></div>';
     if (p.referencias.length) html += '<div class="seccion-modal"><h3>Fotos de referencia</h3><div class="mini-fotos" id="mRefs">' + archivos(p.referencias, 'Referencia') + '</div></div>';
-    html += '<div class="seccion-modal"><h3>Comprobantes</h3><div class="acciones">' +
+    if (conversando) {
+      var prefiere = p.contacto === 'instagram' && p.instagram ? 'instagram' : 'whatsapp';
+      var botonWa = p.telefono ? '<a class="btn ' + (prefiere === 'whatsapp' ? 'wa' : 'sec') + ' chico" id="mpWa" target="_blank" rel="noopener">Escribir por WhatsApp</a>' : '';
+      var botonIg = p.instagram ? '<a class="btn ' + (prefiere === 'instagram' ? '' : 'sec ') + 'chico" id="mpIg" target="_blank" rel="noopener" href="https://ig.me/m/' + esc(p.instagram) + '">Escribir por Instagram</a>' : '';
+      html += '<div class="seccion-modal caja-conversar"><h3>Propuesta por conversar</h3>' +
+        '<p class="muted">' + esc(String(p.nombre).split(' ')[0]) + ' prefiere conversar por <b>' + (prefiere === 'instagram' ? 'Instagram' : 'WhatsApp') + '</b>. ' +
+        'Mira su idea y sus fotos, escríbele y, cuando estén de acuerdo, anota el precio final. Recién ahí le llega cómo pagar.</p>' +
+        '<div class="acciones">' + (prefiere === 'instagram' ? botonIg + botonWa : botonWa + botonIg) + '</div>' +
+        (p.instagram ? '<p class="muted chico" style="margin:.4em 0 0">Instagram no deja escribir el mensaje por ti: al tocarlo se copia y lo pegas en el chat.</p>' : '') +
+        '<div class="dos" style="margin-top:12px"><label class="campo"><span>Total acordado</span><input type="number" id="mpTotal" min="0" value="' + p.total + '"><small>Lo que pagará' + (p.despacho ? ', con el despacho' : '') + '. Hoy dice el estimado de la página.</small></label><span></span></div>' +
+        '<div id="mpError" class="alerta error oculto"></div>' +
+        '<div class="acciones"><button type="button" class="btn" id="mpAceptar">Propuesta aceptada</button><button type="button" class="btn sec" id="mpNo">No se puede hacer</button></div></div>';
+    }
+    html += '<div class="seccion-modal' + (conversando && !p.comprobantes.length ? ' oculto' : '') + '"><h3>Comprobantes</h3><div class="acciones">' +
       (p.comprobantes.length ? archivos(p.comprobantes, 'Ver comprobante') : '<span class="muted">Aún no hay comprobante.</span>') +
       '</div><div id="mArchivo"></div></div>';
 
@@ -300,7 +317,7 @@
     G.modal.abrir(html, true);
 
     function pintarMensaje() {
-      $('mMensaje').value = mensaje(p, estadoSel);
+      $('mMensaje').value = mensaje(p, conversando && estadoSel === 'Nuevo' ? 'Por conversar' : estadoSel);
       actualizarWa();
     }
     function actualizarWa() { if ($('mWa')) $('mWa').href = G.waLink(p.telefono, $('mMensaje').value); }
@@ -314,6 +331,33 @@
       };
     });
     $('mCopiar').onclick = function () { G.copiar($('mMensaje').value, 'Mensaje copiado ✓'); };
+    if (conversando) {
+      var primero = mensaje(p, 'Por conversar');
+      if ($('mpWa')) $('mpWa').href = G.waLink(p.telefono, primero);
+      if ($('mpIg')) $('mpIg').onclick = function () { G.copiar(primero, 'Mensaje copiado: pégalo en el chat de Instagram ✓'); };
+      /** Guarda el cambio, vuelve a abrir el pedido con el mensaje del nuevo estado listo para enviar. */
+      var cerrarPropuesta = function (boton, cambios, texto) {
+        G.mostrar('mpError', false);
+        var listo = G.ocupado(boton, 'Guardando…');
+        llamar('panel.guardarPedido', { id: p.id, cambios: cambios }).then(function (r) {
+          listo();
+          D().pedidos[D().pedidos.indexOf(p)] = r.pedido;
+          refrescar();
+          abrirPedido(r.pedido.id);
+          if ($('mMensaje')) $('mMensaje').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          G.toast(texto);
+        }).catch(function (e) { listo(); errorEn('mpError', e); });
+      };
+      $('mpAceptar').onclick = function () {
+        var total = $('mpTotal').value;
+        if (!(Number(total) > 0)) { $('mpError').textContent = 'Escribe el total acordado.'; return G.mostrar('mpError', true); }
+        cerrarPropuesta(this, { estado: 'Confirmado', total: total }, 'Propuesta aceptada ✓ Mándale el mensaje con el enlace para pagar.');
+      };
+      $('mpNo').onclick = function () {
+        if (!confirm('¿Cancelar la solicitud ' + p.id + '? Después puedes mandarle un mensaje para avisarle.')) return;
+        cerrarPropuesta(this, { estado: 'Cancelado' }, 'Solicitud cancelada. Puedes avisarle con el mensaje de abajo.');
+      };
+    }
     $('mEnlace').onclick = function () { G.copiar(G.urlPedido(G.panel.slug, p.id, p.token), 'Enlace copiado ✓'); };
 
     $('mGuardar').onclick = function () {
@@ -327,7 +371,7 @@
         var i = D().pedidos.indexOf(p);
         D().pedidos[i] = r.pedido;
         p = r.pedido;
-        $('mChips').innerHTML = chipEstado(p.estado) + chipPago(p.pago);
+        $('mChips').innerHTML = chipsPedido(p);
         refrescar();
         cargarHistorial(p.id);
         G.toast('Pedido actualizado ✓' + (p.telefono || p.instagram ? ' Ahora puedes avisarle.' : ''));
@@ -394,7 +438,7 @@
           (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '<span class="sin-foto">' + esc(G.inicial(p.nombre)) + '</span>') +
           '<span class="cf-txt"><b>' + esc(p.nombre) + '</b><span class="muted">' + (variantes ? 'Desde ' : '') + G.clp(p.precio) + (p.unidad ? ' · ' + esc(p.unidad) : '') +
           (variantes ? ' · ' + variantes + ' variantes' : '') + '</span></span>' +
-          '<span class="cf-chips">' + stock + (encargo ? '<span class="chip">A pedido</span>' : '') + ((p.galeria || []).length > 1 ? '<span class="chip">' + p.galeria.length + ' fotos</span>' : '') + (si(p.personalizable) ? '<span class="chip marca">Personalizado</span>' : '') + (si(p.activo) ? '' : '<span class="chip">Oculto</span>') + '</span></button>';
+          '<span class="cf-chips">' + stock + (encargo ? '<span class="chip">A pedido</span>' : '') + ((p.galeria || []).length > 1 ? '<span class="chip">' + p.galeria.length + ' fotos</span>' : '') + (si(p.personalizable) ? '<span class="chip marca">' + (si(p.conversar) ? 'Personalizado · se conversa' : 'Personalizado') + '</span>' : '') + (si(p.activo) ? '' : '<span class="chip">Oculto</span>') + '</span></button>';
       }).join('');
     });
     html += '</div>';
@@ -465,6 +509,8 @@
         '<div id="eEncargoCaja" class="sub-caja"><div class="dos"><label class="campo"><span>Días de elaboración</span><input type="number" id="eEncargoDias" min="1" max="365" placeholder="Ej: 21" value="' + esc(encargo ? o.encargo_dias : '') + '"><small>Ej: 21 días se muestra como «3 semanas».</small></label><span></span></div></div>' +
         (cupo > 0 ? '<label class="campo"><span>Cuenta como (para tu máximo diario)</span><div class="con-prefijo"><input type="number" id="eCapacidad" min="0" value="' + esc(o.capacidad === '' || o.capacidad == null ? 1 : o.capacidad) + '"><span style="padding-right:.85em">' + esc(C().cupo_unidad) + '</span></div></label>' : '') +
         casilla('ePersonalizable', 'Pedido personalizado', si(o.personalizable), 'El cliente describe lo que quiere y puede subir fotos de referencia.') +
+        '<div id="eConversarCaja" class="sub-caja">' + casilla('eConversar', 'Se conversa antes de pagar', si(o.conversar),
+          'El precio se muestra como «desde». El cliente manda su idea o sus fotos sin pagar; tú le escribes, acuerdan el precio final y recién ahí paga.') + '</div>' +
         casilla('eActivo', 'Visible en tu página', si(o.activo)) +
         '<label class="campo"><span>Posición en la lista</span><input type="number" id="eOrden" min="0" value="' + esc(o.orden === '' || o.orden == null || Number(o.orden) === 999 ? '' : o.orden) + '" placeholder="Al final"></label>';
     } else if (tipo === 'categoria') {
@@ -494,8 +540,10 @@
       var cajasProducto = function () {
         G.mostrar('eVariantesCaja', $('eConVariantes').checked);
         G.mostrar('eEncargoCaja', $('eEncargo').checked);
+        G.mostrar('eConversarCaja', $('ePersonalizable').checked);
       };
       $('eConVariantes').onchange = cajasProducto;
+      $('ePersonalizable').onchange = cajasProducto;
       $('eEncargo').onchange = function () { cajasProducto(); if (this.checked && !$('eEncargoDias').value) $('eEncargoDias').focus(); };
       cajasProducto();
       pintarFotos();
@@ -563,7 +611,8 @@
           nombre: $('eNombre').value, precio: $('ePrecio').value, unidad: $('eUnidad').value, descripcion: $('eDescripcion').value,
           categoria_id: $('eCategoria').value, stock: $('eStock').value, minimo: $('eMinimo').value,
           capacidad: $('eCapacidad') ? $('eCapacidad').value : (o.capacidad === '' || o.capacidad == null ? 1 : o.capacidad),
-          personalizable: $('ePersonalizable').checked, activo: $('eActivo').checked, orden: $('eOrden').value,
+          personalizable: $('ePersonalizable').checked, conversar: $('ePersonalizable').checked && $('eConversar').checked,
+          activo: $('eActivo').checked, orden: $('eOrden').value,
           variante_nombre: $('eConVariantes').checked ? $('eVarNombre').value : '',
           variantes: $('eConVariantes').checked ? $('eVariantes').value : '',
           encargo_dias: $('eEncargo').checked ? ($('eEncargoDias').value || 0) : 0
@@ -642,8 +691,9 @@
 
       '<div class="card"><h2>Mensajes para tus clientes</h2><p class="muted">Se arman solos en cada pedido para enviarlos por WhatsApp. Puedes usar ' +
       '<code>{nombre}</code> <code>{id}</code> <code>{total}</code> <code>{fecha}</code> <code>{enlace}</code> <code>{negocio}</code>.</p>' +
-      D().estados.map(function (e) {
-        return '<label class="campo"><span>' + esc(e) + '</span><textarea rows="2" maxlength="700" data-mensaje="' + esc(e) + '">' + esc(c.mensajes[e] || '') + '</textarea></label>';
+      Object.keys(c.mensajes).map(function (e) {
+        var titulo = e === 'Por conversar' ? 'Por conversar <small class="muted">(el primero, en personalizados que se conversan)</small>' : esc(e);
+        return '<label class="campo"><span>' + titulo + '</span><textarea rows="2" maxlength="700" data-mensaje="' + esc(e) + '">' + esc(c.mensajes[e] || '') + '</textarea></label>';
       }).join('') + '</div>';
     $('ajustesPlantilla').innerHTML = html;
 

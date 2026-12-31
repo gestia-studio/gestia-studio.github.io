@@ -669,3 +669,13 @@ div.demo-op { grid-template-columns: 96px 1fr; cursor: default; }
 .copiar-op:has(input:checked) { border-color: var(--principal); box-shadow: 0 0 0 2px var(--principal-suave); }
 .copiar-op input { margin-top: .25em; }
 .copiar-op small { display: block; }
+
+/* Estudio: etapas de una tienda (ejemplo, propuesta, oficial) */
+.chip.propuesta { background: #f1e9fb; color: #6b2fa3; }
+.etapa-caja { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.etapa-caja > span:first-child { flex: 1 1 260px; }
+.etapa-caja .acciones { margin: 0; }
+
+/* Panel: personalizado que se conversa antes de pagar */
+.caja-conversar { background: #f8f3fd; border-radius: 12px; padding: 12px 14px; }
+.caja-conversar h3 { color: #6b2fa3; }

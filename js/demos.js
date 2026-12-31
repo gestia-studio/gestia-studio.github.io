@@ -129,6 +129,61 @@
     });
   }
 
+  var cadena = function (lista, fn) { return lista.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); };
+
+  /**
+   * Llena una tienda con un kit: ajustes y textos, logo y portada, categorías, productos con fotos y opciones.
+   * panel(accion, datos) llama al motor con la sesión del panel de esa tienda. opc.conLogo === false no toca el logo.
+   * Devuelve los ids creados: { categorias: {ref: id}, productos: {ref: id}, opciones: {campo: id} }.
+   */
+  function llenar(kit, panel, avance, opc) {
+    opc = opc || {};
+    var ids = { categorias: {}, productos: {}, opciones: {} };
+    avance('Ajustes y textos…');
+    var a = {};
+    Object.keys(kit.ajustes).forEach(function (k) { a[k] = kit.ajustes[k]; });
+    a.color_fondo = kit.color_fondo;
+    a.color_principal = kit.color_principal;
+    return panel('panel.guardarAjustes', a).then(function () {
+      avance('Logo y portada…');
+      if (opc.conLogo === false) return null;
+      return dibujoAJpg(kit.logo, 600, 600).then(function (img) { return panel('panel.subirLogo', { archivo: img }); });
+    }).then(function () {
+      return dibujoAJpg(kit.portada, 1600, 900).then(function (img) { return panel('panel.subirPortada', { archivo: img }); });
+    }).then(function () {
+      return cadena(kit.categorias, function (c, i) {
+        avance('Categoría: ' + c.nombre);
+        return panel('panel.guardarCatalogo', {
+          tipo: 'categoria', datos: { nombre: c.nombre, descripcion: c.descripcion || '', desde: c.desde || '', hasta: c.hasta || '', activa: true, orden: i + 1 }
+        }).then(function (r) { ids.categorias[c.ref] = r.id; });
+      });
+    }).then(function () {
+      return cadena(kit.productos, function (p, i) {
+        avance('Producto ' + (i + 1) + ' de ' + kit.productos.length + ': ' + p.nombre);
+        var d = {};
+        Object.keys(p).forEach(function (k) { if (['cat', 'ref', 'fotos'].indexOf(k) < 0) d[k] = p[k]; });
+        d.categoria_id = ids.categorias[p.cat] || '';
+        d.activo = true;
+        d.orden = i + 1;
+        if (d.stock == null) d.stock = '';
+        return panel('panel.guardarCatalogo', { tipo: 'producto', datos: d }).then(function (r) {
+          ids.productos[p.ref || p.nombre] = r.id;
+          return cadena(p.fotos || [], function (f, j) {
+            return dibujoAJpg(f, 1200, 1200).then(function (img) { return panel('panel.subirFoto', { id: r.id, agregar: j > 0, archivo: img }); });
+          });
+        });
+      });
+    }).then(function () {
+      return cadena(kit.opciones, function (o, i) {
+        avance('Opción: ' + o.campo);
+        return panel('panel.guardarCatalogo', {
+          tipo: 'opcion',
+          datos: { campo: o.campo, opciones: o.opciones, obligatorio: o.obligatorio, activo: true, orden: i + 1, productos: o.productos.map(function (r) { return ids.productos[r]; }).join(',') }
+        }).then(function (r) { ids.opciones[o.campo] = r.id; });
+      });
+    }).then(function () { return ids; });
+  }
+
   /**
    * Crea y llena una tienda de ejemplo.
    * op = { llamar(accion, datos) → Promise (con la sesión del Estudio), clave, avance(texto) }
@@ -137,8 +192,6 @@
     var avance = op.avance || function () { };
     var slug = demo.slug, token = '', vence = '';
     var panel = function (accion, datos) { return G.api(accion, datos, { n: slug, token: token }); };
-    var ids = {}, prods = {};
-    var cadena = function (lista, fn) { return lista.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); };
 
     avance('Creando la planilla…');
     return op.llamar('estudio.crear', {
@@ -150,47 +203,7 @@
     }).then(function (r) {
       token = r.token;
       vence = r.vence;
-      avance('Ajustes y textos…');
-      var a = {};
-      Object.keys(demo.ajustes).forEach(function (k) { a[k] = demo.ajustes[k]; });
-      a.color_fondo = demo.color_fondo;
-      a.color_principal = demo.color_principal;
-      return panel('panel.guardarAjustes', a);
-    }).then(function () {
-      avance('Logo y portada…');
-      return dibujoAJpg(demo.logo, 600, 600).then(function (img) { return panel('panel.subirLogo', { archivo: img }); });
-    }).then(function () {
-      return dibujoAJpg(demo.portada, 1600, 900).then(function (img) { return panel('panel.subirPortada', { archivo: img }); });
-    }).then(function () {
-      return cadena(demo.categorias, function (c, i) {
-        avance('Categoría: ' + c.nombre);
-        return panel('panel.guardarCatalogo', { tipo: 'categoria', datos: { nombre: c.nombre, descripcion: c.descripcion || '', activa: true, orden: i + 1 } })
-          .then(function (r) { ids[c.ref] = r.id; });
-      });
-    }).then(function () {
-      return cadena(demo.productos, function (p, i) {
-        avance('Producto ' + (i + 1) + ' de ' + demo.productos.length + ': ' + p.nombre);
-        var d = {};
-        Object.keys(p).forEach(function (k) { if (['cat', 'ref', 'fotos'].indexOf(k) < 0) d[k] = p[k]; });
-        d.categoria_id = ids[p.cat] || '';
-        d.activo = true;
-        d.orden = i + 1;
-        if (d.stock == null) d.stock = '';
-        return panel('panel.guardarCatalogo', { tipo: 'producto', datos: d }).then(function (r) {
-          prods[p.ref || p.nombre] = r.id;
-          return cadena(p.fotos || [], function (f, j) {
-            return dibujoAJpg(f, 1200, 1200).then(function (img) { return panel('panel.subirFoto', { id: r.id, agregar: j > 0, archivo: img }); });
-          });
-        });
-      });
-    }).then(function () {
-      return cadena(demo.opciones, function (o, i) {
-        avance('Opción: ' + o.campo);
-        return panel('panel.guardarCatalogo', {
-          tipo: 'opcion',
-          datos: { campo: o.campo, opciones: o.opciones, obligatorio: o.obligatorio, activo: true, orden: i + 1, productos: o.productos.map(function (r) { return prods[r]; }).join(',') }
-        });
-      });
+      return llenar(demo, panel, avance);
     }).then(function () {
       // Que el panel de la tienda de ejemplo no muestre los "Primeros pasos" como pendientes.
       return panel('panel.guardarAjustes', { enlace_compartido: true });
@@ -200,5 +213,72 @@
     });
   }
 
-  G.demos = { lista: DEMOS, crear: crear, dibujoAJpg: dibujoAJpg };
+  /**
+   * Hace los pedidos de prueba de un kit como los haría un cliente desde la página (con sus fotos de referencia) y
+   * después les cambia el estado desde el panel. Si uno no resulta, sigue con los demás y lo cuenta en avisos.
+   * Cada pedido: { cliente, items: [{producto (ref), cantidad, variante, opciones: {campo: valor}, descripcion}],
+   *   entrega: {tipo, zona, direccion}, fecha, contacto, comentario, referencias: [dibujo], despues: [cambios] }
+   */
+  function pedidosDePrueba(kit, ids, slug, panel, avance) {
+    var hechos = [], avisos = [], lista = kit.pedidos || [];
+    return cadena(lista, function (p, i) {
+      avance('Pedido de prueba ' + (i + 1) + ' de ' + lista.length + ': ' + p.cliente.nombre);
+      var id = '';
+      return Promise.all((p.referencias || []).map(function (f) { return dibujoAJpg(f, 1000, 1000); })).then(function (refs) {
+        return G.api('publico.pedir', {
+          items: p.items.map(function (it) {
+            var op = {};
+            Object.keys(it.opciones || {}).forEach(function (campo) { op[ids.opciones[campo]] = it.opciones[campo]; });
+            return { producto: ids.productos[it.producto], cantidad: it.cantidad, variante: it.variante || '', opciones: op, descripcion: it.descripcion || '' };
+          }),
+          entrega: p.entrega, fecha: p.fecha, comentario: p.comentario || '', contacto: p.contacto || '',
+          cliente: { nombre: p.cliente.nombre, telefono: p.cliente.telefono || '', instagram: p.cliente.instagram || '' },
+          archivos: { referencias: refs }
+        }, { n: slug });
+      }).then(function (r) {
+        id = r.pedido.id;
+        hechos.push(id);
+        return cadena(p.despues || [], function (cambios) { return panel('panel.guardarPedido', { id: id, cambios: cambios }); });
+      }).catch(function (e) {
+        avisos.push((id ? 'Pedido de prueba ' + id + ' (' + p.cliente.nombre + '), al cambiarle el estado: ' : 'No pude hacer el pedido de prueba de ' + p.cliente.nombre + ': ') + e.message);
+      });
+    }).then(function () { return { pedidos: hechos, avisos: avisos }; });
+  }
+
+  /**
+   * "Llenar con una propuesta" del Estudio: carga un kit de propuestas.js en una tienda en propuesta que todavía no
+   * tiene productos ni pedidos, y le hace sus pedidos de prueba. n = la tienda (como la lista el Estudio).
+   * op = { llamar(accion, datos) → Promise (con la sesión del Estudio), avance(texto) }.
+   * La tienda mantiene su nombre, WhatsApp e Instagram; el logo solo se pone si todavía no tiene uno.
+   */
+  function llenarPropuesta(prop, n, op) {
+    var avance = op.avance || function () { };
+    var slug = n.slug, token = '', vence = '', kit, empezo = false;
+    var panel = function (accion, datos) { return G.api(accion, datos || {}, { n: slug, token: token }); };
+    if (n.etapa !== 'propuesta') return Promise.reject(new Error(n.nombre + ' no está en propuesta: los pedidos de prueba solo van en tiendas en propuesta.'));
+    avance('Revisando la tienda…');
+    return op.llamar('estudio.abrirPanel', { slug: slug }).then(function (r) {
+      token = r.token;
+      vence = r.vence;
+      return panel('panel.inicio');
+    }).then(function (r) {
+      if (r.negocio.plantilla !== 'catalogo') throw new Error('Las propuestas son para tiendas con la plantilla Catálogo.');
+      if (r.catalogo.productos.length || r.catalogo.categorias.length || r.pedidos.length) {
+        throw new Error(n.nombre + ' ya tiene productos o pedidos. La propuesta solo se carga en una tienda vacía.');
+      }
+      kit = prop.armar(r.hoy);
+      empezo = true;
+      return llenar(kit, panel, avance, { conLogo: !r.ajustes.logo });
+    }).then(function (ids) {
+      return pedidosDePrueba(kit, ids, slug, panel, avance);
+    }).then(function (r) {
+      avance('Lista ✓');
+      return { productos: kit.productos.length, categorias: kit.categorias.length, pedidos: r.pedidos, avisos: r.avisos, token: token, vence: vence };
+    }).catch(function (e) {
+      if (empezo) e.message += ' Lo que alcancé a cargar quedó en la tienda: revísalo en su panel antes de intentar de nuevo.';
+      throw e;
+    });
+  }
+
+  G.demos = { lista: DEMOS, crear: crear, llenar: llenar, pedidosDePrueba: pedidosDePrueba, llenarPropuesta: llenarPropuesta, dibujoAJpg: dibujoAJpg };
 })();
