@@ -217,7 +217,17 @@
   }
 
   // ---------- nuevo negocio ----------
-  $('btnNuevo').onclick = function () {
+  $('btnNuevo').onclick = function () { formNegocio(null); };
+
+  /** Lo que se copia al duplicar (lo mismo que hace el motor: L_configParaCopiar y Copiar.gs). */
+  function copiaInfoHtml(origen) {
+    return '<div class="alerta info copia-info"><b>Se copia:</b> catálogo con sus fotos, portada, colores, estilo, letra, textos, entregas y mensajes.' +
+      '<br><b>No se copia:</b> nombre, WhatsApp, Instagram, logo, pedidos ni fechas bloqueadas' +
+      (origen.demo ? '.' : ', ni sus datos para transferir ni sus enlaces (son de otro cliente).') + '</div>';
+  }
+
+  /** Formulario de tienda nueva. Con origen, duplica esa tienda: su plantilla, sus colores y su contenido. */
+  function formNegocio(origen) {
     var plantillas = Object.keys(D.plantillas).map(function (k) {
       var p = D.plantillas[k];
       return '<label class="plantilla-op' + (p.disponible ? '' : ' no') + '"><input type="radio" name="plantilla" value="' + k + '"' +
@@ -229,10 +239,10 @@
     }).join('') + '<input type="color" id="nColor" value="' + COLORES[0] + '">';
 
     G.modal.abrir(
-      '<h2>Nuevo negocio</h2><form id="formNuevo">' +
+      '<h2>' + (origen ? 'Duplicar ' + esc(origen.nombre) : 'Nuevo negocio') + '</h2>' + (origen ? copiaInfoHtml(origen) : '') + '<form id="formNuevo">' +
       '<label class="campo"><span>Nombre del negocio</span><input type="text" id="nNombre" maxlength="80" required placeholder="Ej: Uñas Carla"></label>' +
       '<label class="campo"><span>Dirección de su página</span><div class="con-prefijo"><span>…/?n=</span><input type="text" id="nSlug" maxlength="40" required></div><small id="nSlugAyuda">Se arma sola con el nombre. Letras sin tilde, números y guiones.</small></label>' +
-      '<span class="etiqueta">Plantilla</span><div class="plantillas" style="margin-top:.4em">' + plantillas + '</div>' +
+      (origen ? '' : '<span class="etiqueta">Plantilla</span><div class="plantillas" style="margin-top:.4em">' + plantillas + '</div>') +
       '<hr class="separador"><h3>Dueño</h3>' +
       '<div class="dos"><label class="campo"><span>Nombre</span><input type="text" id="nDueno" maxlength="80"></label>' +
       '<label class="campo"><span>Teléfono</span><input type="tel" id="nTelefono" placeholder="+56 9 …"><small>Para mandarle sus accesos por WhatsApp.</small></label></div>' +
@@ -241,14 +251,14 @@
       '<hr class="separador"><h3>Página</h3>' +
       '<div class="dos"><label class="campo"><span>WhatsApp del negocio</span><input type="tel" id="nWhatsapp" placeholder="+56 9 …"><small>Si es el mismo del dueño, déjalo igual.</small></label>' +
       '<label class="campo"><span>Instagram</span><input type="text" id="nInstagram" placeholder="@negocio" autocapitalize="none"></label></div>' +
-      '<div class="campo"><span class="etiqueta">Color principal</span><div class="colores" id="nColores">' + colores + '</div></div>' +
+      (origen ? '' : '<div class="campo"><span class="etiqueta">Color principal</span><div class="colores" id="nColores">' + colores + '</div></div>') +
       '<hr class="separador"><label class="interruptor" style="margin-bottom:1em"><input type="checkbox" id="nDemo"><span>Tienda de ejemplo<br><small class="muted">Para mostrar en reuniones: no cuenta como cliente y puedes borrar sus pedidos de prueba.</small></span></label>' +
       '<div id="nCobro"><h3>Cobro</h3>' +
       '<div class="dos"><label class="campo"><span>Armado (CLP)</span><input type="number" id="nArmado" min="0" step="1000" placeholder="90000"></label>' +
       '<label class="campo"><span>Mensualidad (CLP)</span><input type="number" id="nMensualidad" min="0" step="500" placeholder="12000"></label></div></div>' +
       '<label class="campo"><span>Notas</span><textarea id="nNotas" rows="2" maxlength="1000" placeholder="Solo las ves tú"></textarea></label>' +
       '<div id="nError" class="alerta error oculto"></div>' +
-      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="nCancelar">Cancelar</button><button class="btn" id="nCrear">Crear negocio</button></div>' +
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="nCancelar">Cancelar</button><button class="btn" id="nCrear">' + (origen ? 'Crear la copia' : 'Crear negocio') + '</button></div>' +
       '</form>'
     );
 
@@ -261,35 +271,37 @@
     $('nSlug').onblur = function () { this.value = slugDe(this.value); };
     $('nTelefono').onchange = function () { if (!$('nWhatsapp').value) $('nWhatsapp').value = this.value; };
     $('nCancelar').onclick = G.modal.cerrar;
-    $('nColores').querySelectorAll('.muestra').forEach(function (b) {
-      b.onclick = function () {
-        color = b.getAttribute('data-c');
-        $('nColor').value = color;
-        $('nColores').querySelectorAll('.muestra').forEach(function (x) { x.classList.toggle('sel', x === b); });
+    if (!origen) {
+      $('nColores').querySelectorAll('.muestra').forEach(function (b) {
+        b.onclick = function () {
+          color = b.getAttribute('data-c');
+          $('nColor').value = color;
+          $('nColores').querySelectorAll('.muestra').forEach(function (x) { x.classList.toggle('sel', x === b); });
+        };
+      });
+      $('nColor').oninput = function () {
+        color = this.value;
+        $('nColores').querySelectorAll('.muestra').forEach(function (x) { x.classList.remove('sel'); });
       };
-    });
-    $('nColor').oninput = function () {
-      color = this.value;
-      $('nColores').querySelectorAll('.muestra').forEach(function (x) { x.classList.remove('sel'); });
-    };
+    }
 
     $('formNuevo').onsubmit = function (ev) {
       ev.preventDefault();
       G.mostrar('nError', false);
       var p = document.querySelector('input[name=plantilla]:checked');
       var datos = {
-        nombre: $('nNombre').value, slug: slugDe($('nSlug').value), plantilla: p ? p.value : '',
+        nombre: $('nNombre').value, slug: slugDe($('nSlug').value), plantilla: origen ? origen.plantilla : p ? p.value : '',
         dueno_nombre: $('nDueno').value, dueno_telefono: $('nTelefono').value, dueno_email: $('nEmail').value,
         clave: $('nClave').value, whatsapp: $('nWhatsapp').value, instagram: $('nInstagram').value,
         color_principal: color, armado: $('nArmado').value, mensualidad: $('nMensualidad').value, notas: $('nNotas').value,
         demo: $('nDemo').checked
       };
       if (datos.demo) { datos.armado = 0; datos.mensualidad = 0; }
-      var listo = G.ocupado($('nCrear'), 'Creando… (unos segundos)');
-      llamar('estudio.crear', datos).then(function (r) {
+      if (origen) { datos.origen = origen.slug; delete datos.color_principal; }
+      var listo = G.ocupado($('nCrear'), origen ? 'Copiando catálogo y fotos… (puede tardar un minuto)' : 'Creando… (unos segundos)');
+      llamar(origen ? 'estudio.duplicar' : 'estudio.crear', datos).then(function (r) {
         listo();
-        recargar();
-        mostrarCreado(r.negocio, datos.clave);
+        mostrarCreado(r.negocio, datos.clave, r.avisos, recargar());
       }).catch(function (e) {
         listo();
         if (e.codigo === 'sesion') return manejar(e);
@@ -297,12 +309,14 @@
         G.mostrar('nError', true);
       });
     };
-  };
+  }
 
-  function mostrarCreado(n, clave) {
+  /** cargado: la recarga de la lista (Ver negocio espera a que la tienda nueva esté en ella). */
+  function mostrarCreado(n, clave, avisos, cargado) {
     var msg = mensajeDueno(n, clave);
     G.modal.abrir(
       '<div class="centro" style="font-size:2.2rem">🎉</div><h2 class="centro">' + esc(n.nombre) + ' está listo</h2>' +
+      (avisos && avisos.length ? '<div class="alerta aviso">' + avisos.map(esc).join('<br>') + '</div>' : '') +
       '<p class="muted centro">Mándale este mensaje al dueño. La clave no se vuelve a mostrar.</p>' +
       '<div class="mensaje-dueno" id="msgDueno">' + esc(msg) + '</div>' +
       '<div class="acciones" style="margin-top:12px">' +
@@ -311,7 +325,54 @@
       '<button class="btn sec" id="btnVerDetalle">Ver negocio</button></div>'
     );
     $('btnCopiarMsg').onclick = function () { G.copiar(msg, 'Mensaje copiado ✓'); };
-    $('btnVerDetalle').onclick = function () { abrirDetalle(n.slug); };
+    $('btnVerDetalle').onclick = function () {
+      var listo = G.ocupado($('btnVerDetalle'), 'Abriendo…');
+      (cargado || Promise.resolve()).then(function () { listo(); abrirDetalle(n.slug); });
+    };
+  }
+
+  /** Copia el catálogo, fotos, estilo y textos de otra tienda a n, que debe estar vacía (recién creada). */
+  function copiarDe(n) {
+    var otras = D.negocios.filter(function (x) { return x.slug !== n.slug && x.plantilla === n.plantilla; });
+    if (!otras.length) return G.toast('No hay otra tienda con la plantilla ' + n.plantilla_nombre + ' para copiar.', 'error');
+    G.modal.abrir(
+      '<h2>Copiar contenido a ' + esc(n.nombre) + '</h2>' +
+      '<p class="muted">Sirve para armar una propuesta partiendo de una tienda de ejemplo. Solo funciona si ' + esc(n.nombre) + ' todavía no tiene productos ni pedidos.</p>' +
+      '<form id="formCopiar"><span class="etiqueta">Copiar desde</span><div class="demos-lista copiar-lista">' + otras.map(function (x, i) {
+        return '<label class="copiar-op"><input type="radio" name="origen" value="' + esc(x.slug) + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + esc(x.nombre) + '</b>' +
+          (x.demo ? ' <span class="chip azul">Ejemplo</span>' : '') + '<small class="muted">…/?n=' + esc(x.slug) + '</small></span></label>';
+      }).join('') + '</div>' +
+      '<div id="cInfo"></div>' +
+      '<p class="muted chico">' + esc(n.nombre) + ' mantiene su nombre, WhatsApp, Instagram y logo. La portada se reemplaza por la copiada.</p>' +
+      '<div id="cError" class="alerta error oculto"></div>' +
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="cVolver">Volver</button><button class="btn" id="cCopiar">Copiar</button></div></form>', true);
+    var elegida = function () { var r = document.querySelector('input[name=origen]:checked'); return buscarNegocio(r ? r.value : ''); };
+    var pintarInfo = function () { var o = elegida(); $('cInfo').innerHTML = o ? copiaInfoHtml(o) : ''; };
+    document.querySelectorAll('input[name=origen]').forEach(function (r) { r.onchange = pintarInfo; });
+    pintarInfo();
+    $('cVolver').onclick = function () { abrirDetalle(n.slug); };
+    $('formCopiar').onsubmit = function (ev) {
+      ev.preventDefault();
+      var o = elegida();
+      if (!o) return;
+      G.mostrar('cError', false);
+      var listo = G.ocupado($('cCopiar'), 'Copiando catálogo y fotos… (puede tardar un minuto)');
+      llamar('estudio.copiarContenido', { origen: o.slug, destino: n.slug }).then(function (r) {
+        listo();
+        var c = r.copia;
+        G.modal.abrir('<div class="centro" style="font-size:2.2rem">✓</div><h2 class="centro">Listo</h2>' +
+          '<p class="centro">' + esc(n.nombre) + ' ahora tiene ' + c.productos + (c.productos === 1 ? ' producto' : ' productos') + ', ' + c.categorias + (c.categorias === 1 ? ' categoría' : ' categorías') + ' y ' + c.fotos + (c.fotos === 1 ? ' foto' : ' fotos') + ' copiadas de ' + esc(o.nombre) + '.</p>' +
+          (r.avisos.length ? '<div class="alerta aviso">' + r.avisos.map(esc).join('<br>') + '</div>' : '') +
+          '<p class="muted centro">Ahora entra a su panel para cambiar textos, precios y fotos.</p>' +
+          '<div class="acciones" style="justify-content:center"><a class="btn sec" target="_blank" rel="noopener" href="' + esc(G.urlPublica(n.slug)) + '">Ver página ↗</a><button class="btn" id="cFicha">Volver a la ficha</button></div>', true);
+        $('cFicha').onclick = function () { abrirDetalle(n.slug); };
+      }).catch(function (e) {
+        listo();
+        if (e.codigo === 'sesion') return manejar(e);
+        $('cError').textContent = e.message;
+        G.mostrar('cError', true);
+      });
+    };
   }
 
   // ---------- detalle de un negocio ----------
@@ -413,6 +474,8 @@
       '<button class="btn sec chico" id="dMensaje">Mensaje con accesos</button>' +
       (n.dueno_email ? '<button class="btn sec chico" id="dCompartir">Compartir planilla (lectura)</button>' : '') +
       (n.plantilla === 'catalogo' && !n.demo ? '<button class="btn sec chico" id="dImportar">Importar desde galletas</button>' : '') +
+      '<button class="btn sec chico" id="dDuplicar">Duplicar como tienda nueva</button>' +
+      '<button class="btn sec chico" id="dCopiarDe">Copiar contenido de otra tienda</button>' +
       (n.estado === 'activo' ? '<button class="btn peligro chico" id="dPausar">Pausar</button>' : '<button class="btn chico" id="dPausar">Reactivar</button>') +
       '</div>' +
       '<hr class="separador"><h3>Dueño y cobro</h3><form id="formEditar">' +
@@ -461,6 +524,8 @@
     }
 
     if ($('dImportar')) $('dImportar').onclick = function () { importar(n); };
+    $('dDuplicar').onclick = function () { formNegocio(n); };
+    $('dCopiarDe').onclick = function () { copiarDe(n); };
 
     if ($('dRestablecer')) $('dRestablecer').onclick = function () {
       if (!confirm('¿Borrar todos los pedidos de prueba de ' + n.nombre + '? El catálogo y los ajustes quedan igual, el stock vuelve a como estaba y la página queda abierta.')) return;

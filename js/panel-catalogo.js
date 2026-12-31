@@ -6,7 +6,11 @@
   var DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   var DIA_NUM = [1, 2, 3, 4, 5, 6, 0];                                       // posición → número de día (0 = domingo)
 
-  G.panelCatalogo = { pintar: pintar, pintarInicio: pintarInicio, datosAjustes: datosAjustes };
+  G.panelCatalogo = {
+    pintar: pintar, pintarInicio: pintarInicio, datosAjustes: datosAjustes,
+    // lo que usa la agenda (panel-agenda.js)
+    u: { chipEstado: chipEstado, chipPago: chipPago, telefono: telefono, activo: activo, resumenItems: resumenItems, refrescar: refrescar, bloqueo: bloqueo }
+  };
 
   function D() { return G.panel.datos(); }
   function C() { return D().ajustes.catalogo; }
@@ -18,6 +22,22 @@
     pintarPedidos();
     pintarCatalogo();
     pintarAjustes();
+    if (G.panelAgenda) G.panelAgenda.pintar();
+  }
+
+  /** Después de cambiar pedidos: inicio, lista y agenda. */
+  function refrescar() {
+    pintarInicio();
+    pintarPedidos();
+    if (G.panelAgenda) G.panelAgenda.pintar();
+  }
+
+  /** La agenda bloqueó o abrió un día: que Ajustes no lo deshaga al guardar. */
+  function bloqueo(f, si) {
+    bloqueadas = bloqueadas.filter(function (x) { return x !== f; });
+    if (si) bloqueadas.push(f);
+    bloqueadas.sort();
+    if ($('acBloqueadas')) pintarBloqueadas();
   }
 
   // ---------- utilidades ----------
@@ -41,13 +61,13 @@
 
   // ---------- inicio: resumen ----------
   function cuentas() {
-    var ps = D().pedidos, h = hoy(), semana = G.sumarDias(h, 7), mes = h.slice(0, 7);
+    var ps = D().pedidos, h = hoy(), semana = G.sumarDias(h, 7);
     var vivos = ps.filter(function (p) { return p.estado !== 'Cancelado'; });
     return {
       nuevos: ps.filter(function (p) { return p.estado === 'Nuevo'; }).length,
       pagos: vivos.filter(function (p) { return p.pago === 'Comprobante recibido'; }).length,
       semana: vivos.filter(function (p) { return activo(p) && p.fecha_entrega && p.fecha_entrega >= h && p.fecha_entrega <= semana; }).length,
-      mes: vivos.filter(function (p) { return String(p.creado).slice(0, 7) === mes; }).reduce(function (s, p) { return s + p.total; }, 0)
+      cobrar: vivos.filter(function (p) { return p.pago !== 'Pagado'; }).reduce(function (s, p) { return s + p.total; }, 0)
     };
   }
 
@@ -55,13 +75,13 @@
     { k: 'nuevos', t: 'Pedidos nuevos', f: { estado: 'Nuevo', pago: '', orden: 'recientes' } },
     { k: 'pagos', t: 'Pagos por revisar', f: { estado: '', pago: 'Comprobante recibido', orden: 'recientes' } },
     { k: 'semana', t: 'Entregas en los próximos 7 días', f: { estado: 'activos', pago: '', orden: 'entrega' } },
-    { k: 'mes', t: 'Vendido este mes', f: null }
+    { k: 'cobrar', t: 'Por cobrar', f: { estado: '', pago: 'porcobrar', orden: 'recientes' } }
   ];
 
   function kpisHtml() {
     var c = cuentas();
     return '<div class="kpis">' + KPIS.map(function (x, i) {
-      return '<div class="kpi' + (x.f ? ' click' : '') + '" data-kpi="' + i + '"><b>' + (x.k === 'mes' ? G.clp(c.mes) : c[x.k]) + '</b><span>' + x.t + '</span></div>';
+      return '<div class="kpi' + (x.f ? ' click' : '') + '" data-kpi="' + i + '"><b>' + (x.k === 'cobrar' ? G.clp(c.cobrar) : c[x.k]) + '</b><span>' + x.t + '</span></div>';
     }).join('') + '</div>';
   }
 
@@ -70,7 +90,8 @@
     var ins = $('insigniaNuevos');
     ins.textContent = c.nuevos;
     G.mostrar(ins, c.nuevos > 0);
-    $('inicioResumen').innerHTML = primerosPasosHtml() + kpisHtml();
+    $('inicioResumen').innerHTML = primerosPasosHtml() + kpisHtml() + (G.panelNumeros ? '<div id="inicioNumeros"></div>' : '');
+    if (G.panelNumeros) G.panelNumeros.pintar();
   }
 
   /** Lista para dejar la página lista para vender. Desaparece cuando está todo hecho. */
@@ -118,7 +139,7 @@
     var q = F.buscar.trim().toLowerCase();
     var lista = D().pedidos.filter(function (p) {
       if (F.estado === 'activos' ? !activo(p) : F.estado && p.estado !== F.estado) return false;
-      if (F.pago && p.pago !== F.pago) return false;
+      if (F.pago === 'porcobrar' ? p.pago === 'Pagado' || p.estado === 'Cancelado' : F.pago && p.pago !== F.pago) return false;
       if (q && [p.id, p.nombre, p.telefono, p.instagram].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
@@ -160,7 +181,7 @@
       $('btnRecargar').onclick = recargarPedidos;
     }
     $('fEstado').innerHTML = opcionesHtml([['activos', 'Por atender'], ['', 'Todos los estados']].concat(d.estados), F.estado);
-    $('fPago').innerHTML = opcionesHtml([['', 'Todos los pagos']].concat(d.estados_pago), F.pago);
+    $('fPago').innerHTML = opcionesHtml([['', 'Todos los pagos'], ['porcobrar', 'Sin pagar']].concat(d.estados_pago), F.pago);
     $('fOrden').value = F.orden;
     $('fBuscar').value = F.buscar;
     $('kpisPedidos').innerHTML = kpisHtml();
@@ -197,8 +218,7 @@
     llamar('panel.pedidos').then(function (r) {
       D().pedidos = r.pedidos;
       D().hoy = r.hoy;
-      pintarInicio();
-      pintarPedidos();
+      refrescar();
     }).catch(G.panel.manejar);
   }
 
@@ -308,8 +328,7 @@
         D().pedidos[i] = r.pedido;
         p = r.pedido;
         $('mChips').innerHTML = chipEstado(p.estado) + chipPago(p.pago);
-        pintarInicio();
-        pintarPedidos();
+        refrescar();
         cargarHistorial(p.id);
         G.toast('Pedido actualizado ✓' + (p.telefono || p.instagram ? ' Ahora puedes avisarle.' : ''));
       }).catch(function (e) { listo(); errorEn('mError', e); });

@@ -95,7 +95,7 @@
     $('barNombre').textContent = a.negocio_nombre;
     $('btnVerPagina').href = G.urlPublica(slug);
     G.mostrar('avisoSoporte', !!D.soporte);
-    document.querySelectorAll('#pestanas [data-p=pedidos], #pestanas [data-p=catalogo]').forEach(function (b) { G.mostrar(b, esCatalogo()); });
+    document.querySelectorAll('#pestanas [data-p=pedidos], #pestanas [data-p=agenda], #pestanas [data-p=catalogo]').forEach(function (b) { G.mostrar(b, esCatalogo()); });
     G.mostrar('inicioViene', !esCatalogo());
     pintarInicio();
     pintarAjustes();
@@ -105,9 +105,9 @@
   // ---------- pestañas ----------
   function irA(p) {
     document.querySelectorAll('#pestanas button').forEach(function (b) { b.classList.toggle('activa', b.getAttribute('data-p') === p); });
-    ['inicio', 'pedidos', 'catalogo', 'ajustes'].forEach(function (x) { G.mostrar('p-' + x, x === p); });
-    // Pedidos usa todo el ancho; el resto, una columna cómoda de leer.
-    document.querySelector('main.contenido').classList.toggle('angosto', p !== 'pedidos');
+    ['inicio', 'pedidos', 'agenda', 'catalogo', 'ajustes'].forEach(function (x) { G.mostrar('p-' + x, x === p); });
+    // Pedidos y agenda usan todo el ancho; el resto, una columna cómoda de leer.
+    document.querySelector('main.contenido').classList.toggle('angosto', p !== 'pedidos' && p !== 'agenda');
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('#pestanas button').forEach(function (b) { b.onclick = function () { irA(b.getAttribute('data-p')); }; });

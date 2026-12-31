@@ -63,6 +63,7 @@
     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
   }
   function contraste(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  G.contraste = contraste;
   G.colorTexto = function (fondo) { return contraste(fondo, '#ffffff') >= contraste(fondo, '#1c1917') ? '#ffffff' : '#1c1917'; };
 
   /** Aplica los colores de un negocio a la página (o a un elemento). */
