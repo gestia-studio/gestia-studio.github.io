@@ -110,16 +110,79 @@
     }
     return l.familia;
   };
+  /**
+   * Letras libres de Google Fonts para «Tu página» (títulos y textos por separado). Esta lista es la que se ofrece en el
+   * editor, por grupo; el dueño también puede escribir el nombre de cualquier otra de Google Fonts.
+   */
+  G.FUENTES = {
+    serif: ['Playfair Display', 'Cormorant Garamond', 'Lora', 'Merriweather', 'EB Garamond', 'Libre Baskerville', 'Cardo', 'Crimson Pro',
+      'DM Serif Display', 'Fraunces', 'Prata', 'Spectral', 'Bodoni Moda', 'Marcellus', 'Cinzel', 'Gilda Display', 'Old Standard TT', 'Source Serif 4'],
+    sans: ['Inter', 'Poppins', 'Montserrat', 'Lato', 'Open Sans', 'Raleway', 'Nunito', 'Jost', 'Work Sans', 'DM Sans', 'Manrope', 'Outfit',
+      'Quicksand', 'Karla', 'Rubik', 'Mulish', 'Josefin Sans', 'Figtree', 'Plus Jakarta Sans', 'Lexend', 'Urbanist', 'Barlow', 'Cabin', 'Questrial'],
+    manuscrita: ['Dancing Script', 'Great Vibes', 'Pacifico', 'Caveat', 'Satisfy', 'Sacramento', 'Parisienne', 'Allura', 'Amatic SC',
+      'Kalam', 'Patrick Hand', 'Shadows Into Light', 'Indie Flower'],
+    llamativa: ['Bebas Neue', 'Abril Fatface', 'Lobster', 'Righteous', 'Comfortaa', 'Fredoka', 'Baloo 2', 'Alfa Slab One', 'Oswald',
+      'Anton', 'Archivo Black', 'Syne', 'Unbounded']
+  };
+  G.GRUPOS_FUENTES = { serif: 'Con remate (serif)', sans: 'Sin remate', manuscrita: 'Manuscritas', llamativa: 'Llamativas' };
+  var RESPALDO = { serif: 'Georgia, serif', sans: 'system-ui, sans-serif', manuscrita: 'cursive', llamativa: 'system-ui, sans-serif' };
+  G.grupoFuente = function (nombre) {
+    for (var g in G.FUENTES) if (G.FUENTES[g].indexOf(nombre) >= 0) return g;
+    return '';
+  };
+  /** Nombre válido de Google Fonts (el mismo filtro que el motor), o '' si no sirve. */
+  G.limpiarFuente = function (v) {
+    var t = String(v || '').trim().replace(/\s+/g, ' ');
+    return /^[A-Za-z0-9][A-Za-z0-9 ]{0,49}$/.test(t) ? t : '';
+  };
+  /**
+   * Baja una letra de Google Fonts y devuelve su familia para CSS. Se pide con normal y negrita; si esa letra no tiene
+   * negrita (Google responde con error), se pide solo la normal. muestra: bajar solo las letras de ese texto (para el
+   * selector del editor, donde cada letra se ve en su forma).
+   */
+  G.cargarFuente = function (nombre, muestra) {
+    nombre = G.limpiarFuente(nombre);
+    if (!nombre) return '';
+    var fam = nombre.replace(/ /g, '+');
+    var id = 'fuente-' + fam.toLowerCase() + (muestra ? '-m' : '');
+    if (!document.getElementById(id)) {
+      var link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      var base = 'https://fonts.googleapis.com/css2?family=' + fam;
+      if (muestra) link.href = base + '&text=' + encodeURIComponent(muestra) + '&display=swap';
+      else {
+        link.href = base + ':wght@400;700&display=swap';
+        link.onerror = function () { link.onerror = null; link.href = base + '&display=swap'; };
+      }
+      document.head.appendChild(link);
+    }
+    return "'" + nombre + "', " + (RESPALDO[G.grupoFuente(nombre)] || RESPALDO.sans);
+  };
+
+  /** m = {estilo, letra, letra_titulos, letra_texto, tamano_texto}: las letras libres mandan sobre la letra elegida. */
   G.aplicarEstilo = function (m) {
-    var b = document.body;
-    b.className = b.className.replace(/\b(estilo|letra)-\S+/g, '').trim();
+    var b = document.body, raiz = document.documentElement, s = raiz.style;
+    b.className = b.className.replace(/\b(estilo|letra|titulos)-\S+/g, '').trim();
     b.classList.add('estilo-' + (m.estilo === 'editorial' ? 'editorial' : 'clasico'));
-    var familia = G.cargarLetra(m.letra);
+    s.removeProperty('--letra-negocio');
+    s.removeProperty('--letra-titulos');
+    var familia = G.cargarLetra(m.letra), titulos = '';
     if (familia) {
       b.classList.add('letra-' + m.letra);
-      document.documentElement.style.setProperty('--letra-negocio', familia);
-      document.documentElement.style.setProperty('--letra-titulos', LETRAS[m.letra].titulos || familia);
+      titulos = LETRAS[m.letra].titulos || familia;
     }
+    if (m.letra_texto && G.limpiarFuente(m.letra_texto)) {
+      familia = G.cargarFuente(m.letra_texto);
+      b.classList.add('letra-libre');
+    }
+    if (m.letra_titulos && G.limpiarFuente(m.letra_titulos)) {
+      titulos = G.cargarFuente(m.letra_titulos);
+      b.classList.add('titulos-libres');
+    }
+    if (familia) s.setProperty('--letra-negocio', familia);
+    if (titulos) s.setProperty('--letra-titulos', titulos);
+    raiz.classList.toggle('texto-grande', m.tamano_texto === 'grande');
   };
 
   G.inicial = function (nombre) {

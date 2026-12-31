@@ -1,7 +1,12 @@
 /* Tiendas de ejemplo para mostrar en reuniones. El Estudio las crea con el motor real (como cualquier negocio, marcadas
-   como "demo") y las llena desde aquí: ajustes, textos, categorías, productos y fotos. Los dibujos están en web/demo/
-   (se generan con herramientas/dibujos-demo.js) y se convierten a JPG en el navegador antes de subirlos. Las propuestas
-   que vienen en un archivo traen fotos en vez de dibujos (kit.imagenes): se achican igual que en el panel. */
+   como "demo") y las llena desde aquí: ajustes, categorías, productos, fotos y su página con bloques. Los dibujos están
+   en web/demo/ (se generan con herramientas/dibujos-demo.js) y se convierten a JPG en el navegador antes de subirlos.
+   Las propuestas que vienen en un archivo traen fotos en vez de dibujos (kit.imagenes): se achican igual que en el panel.
+
+   kit.paginas = las páginas del menú, como las arma el dueño en «Tu página»: [{titulo, bloques: [{tipo, ...}]}]. Los
+   bloques nombran categorías y productos por su ref (productos.categorias, destacados.productos) y fotos por su nombre
+   (texto_foto.foto, galeria.fotos[].foto); al llenar pasan a los ids reales. Sin paginas, la tienda queda con las
+   páginas automáticas (su catálogo y sus secciones de texto). */
 (function () {
   var G = window.Gestia = window.Gestia || {};
 
@@ -14,10 +19,6 @@
       ajustes: {
         estilo: 'clasico', letra: 'sistema',
         bienvenida: 'Frutas y verduras de temporada, directo de pequeños productores de la zona central. Armamos tu pedido el día antes y lo llevamos fresco a tu casa 🥑',
-        secciones: [
-          { titulo: 'Cómo comprar', texto: 'Elige tus productos, tu comuna y el día de entrega. Te confirmamos por WhatsApp y pagas por transferencia.\n\nRepartimos los miércoles y sábados entre 10:00 y 14:00.' },
-          { titulo: 'Nosotros', texto: 'Somos una familia que trabaja hace años con agricultores de Pirque y Paine. Compramos lo justo para cada semana: nada de cámaras de frío ni bodegas.' }
-        ],
         prefijo_pedido: 'HUE', pedido_minimo: 15000,
         retiro_activo: true, retiro_texto: 'Retiro los sábados en nuestro puesto de la feria (te enviamos la ubicación).',
         despacho_activo: true, despacho_texto: 'Despacho miércoles y sábados, de 10:00 a 14:00.',
@@ -38,7 +39,40 @@
         { cat: 'frescos', nombre: 'Tomates cherry', unidad: 'bandeja de 500 g', precio: 2490, fotos: ['huerta-tomates'] },
         { cat: 'despensa', nombre: 'Huevos de campo', unidad: 'docena', precio: 4990, stock: 30, descripcion: 'De gallinas libres. Tamaños mezclados.', fotos: ['huerta-huevos'] }
       ],
-      opciones: []
+      opciones: [],
+      paginas: [
+        { titulo: 'Tienda', bloques: [{ tipo: 'productos', titulo: '', categorias: [], resto: true }] },
+        {
+          titulo: 'Cómo comprar', bloques: [
+            { tipo: 'texto', titulo: 'Cómo comprar', texto: 'Elige tus productos, tu comuna y el día de entrega. Te confirmamos por WhatsApp y pagas por transferencia.\n\nRepartimos los miércoles y sábados entre 10:00 y 14:00.' },
+            {
+              tipo: 'preguntas', titulo: 'Preguntas frecuentes', items: [
+                { pregunta: '¿Hasta cuándo puedo pedir?', respuesta: 'Hasta el día antes de la entrega. Armamos los pedidos en la tarde para llevarlos frescos.' },
+                { pregunta: '¿Qué pasa si algo no está bueno ese día?', respuesta: 'Te avisamos antes de salir y lo cambiamos por algo parecido o te lo descontamos del total.' },
+                { pregunta: '¿Hay pedido mínimo?', respuesta: 'Sí, de $15.000, para que el despacho valga la pena para todos.' }
+              ]
+            },
+            { tipo: 'contacto', titulo: 'Contacto', horario: 'Despachos miércoles y sábados, de 10:00 a 14:00.\nRetiro los sábados en la feria.', direccion: '', telefono: '', email: '', whatsapp: true, instagram: true, como_llegar: false }
+          ]
+        },
+        {
+          titulo: 'Nosotros', bloques: [
+            { tipo: 'texto_foto', titulo: 'Nosotros', texto: 'Somos una familia que trabaja hace años con agricultores de Pirque y Paine. Compramos lo justo para cada semana: nada de cámaras de frío ni bodegas.', foto: 'huerta-caja', lado: 'izquierda' },
+            {
+              tipo: 'galeria', titulo: 'Lo de esta semana', forma: 'grilla', fotos: [
+                { foto: 'huerta-paltas', pie: 'Paltas Hass de Pirque' }, { foto: 'huerta-limones', pie: 'Limones con harto jugo' },
+                { foto: 'huerta-tomates', pie: 'Tomates cherry' }, { foto: 'huerta-huevos', pie: 'Huevos de gallinas libres' }
+              ]
+            },
+            {
+              tipo: 'resenas', titulo: 'Lo que dicen', items: [
+                { nombre: 'Carolina', texto: 'Las paltas llegan perfectas y la caja de la semana siempre trae algo rico para probar.', detalle: 'Reseña de ejemplo' },
+                { nombre: 'Pablo', texto: 'Puntuales y todo muy fresco. Ya no voy a la feria.', detalle: 'Reseña de ejemplo' }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       slug: 'ejemplo-galletas', nombre: 'Dulce Horno', rubro: 'Galletas decoradas',
@@ -48,10 +82,6 @@
       ajustes: {
         estilo: 'clasico', letra: 'redonda',
         bienvenida: 'Galletas de mantequilla decoradas a mano 🍪 Elige una caja lista o cuéntanos tu idea y la hacemos con tu diseño.',
-        secciones: [
-          { titulo: 'Cómo pedir', texto: 'Pide con al menos 3 días de anticipación. Las galletas personalizadas son desde 12 unidades: cuéntanos el diseño en el pedido y te mandamos un boceto por WhatsApp antes de hornear.' },
-          { titulo: 'Cuidados', texto: 'Guárdalas en un lugar fresco y seco, lejos del sol. En su bolsa sellada duran hasta 3 semanas.' }
-        ],
         prefijo_pedido: 'DUL', pedido_minimo: 0,
         retiro_activo: true, retiro_texto: 'Retiro en Ñuñoa, de lunes a sábado entre 11:00 y 19:00 (te enviamos la dirección).',
         despacho_activo: true, despacho_texto: 'Despachamos en la tarde del día elegido.',
@@ -72,6 +102,39 @@
       ],
       opciones: [
         { campo: 'Sabor de la masa', opciones: 'Vainilla, Chocolate, Limón, Jengibre:500', obligatorio: true, productos: ['x6', 'x12', 'pers', 'evento'] }
+      ],
+      paginas: [
+        { titulo: 'Tienda', bloques: [{ tipo: 'productos', titulo: '', categorias: [], resto: true }] },
+        {
+          titulo: 'Trabajos', bloques: [
+            {
+              tipo: 'galeria', titulo: 'Algunos de nuestros trabajos', forma: 'grilla', fotos: [
+                { foto: 'galletas-personalizadas', pie: 'Cumpleaños con tu diseño' }, { foto: 'galletas-eventos', pie: 'Mesa para un baby shower' },
+                { foto: 'galletas-caja12', pie: 'Caja regalo x12' }, { foto: 'galletas-caja6', pie: 'Caja surtida x6' }
+              ]
+            },
+            {
+              tipo: 'resenas', titulo: 'Lo que dicen', items: [
+                { nombre: 'Javiera', texto: 'Pedí galletas para el cumpleaños de mi hija y quedaron igual al boceto. ¡Y riquísimas!', detalle: 'Reseña de ejemplo' },
+                { nombre: 'Rodrigo', texto: 'La caja regalo llegó impecable, con su cinta y todo. Fue un éxito en la oficina.', detalle: 'Reseña de ejemplo' },
+                { nombre: 'Valentina', texto: 'Súper atentos por WhatsApp para ajustar los colores del baby shower.', detalle: 'Reseña de ejemplo' }
+              ]
+            }
+          ]
+        },
+        {
+          titulo: 'Cómo pedir', bloques: [
+            { tipo: 'texto', titulo: 'Cómo pedir', texto: 'Pide con al menos 3 días de anticipación. Las galletas personalizadas son desde 12 unidades: cuéntanos el diseño en el pedido y te mandamos un boceto por WhatsApp antes de hornear.' },
+            {
+              tipo: 'preguntas', titulo: 'Preguntas frecuentes', items: [
+                { pregunta: '¿Cuánto duran las galletas?', respuesta: 'Guárdalas en un lugar fresco y seco, lejos del sol. En su bolsa sellada duran hasta 3 semanas.' },
+                { pregunta: '¿Pueden llevar el logo de mi empresa?', respuesta: 'Sí. Súbelo o descríbelo en el pedido y te mandamos un boceto antes de hornear.' },
+                { pregunta: '¿Tienen opciones sin gluten?', respuesta: 'Por ahora no: en el taller usamos harina de trigo en todo.' }
+              ]
+            },
+            { tipo: 'contacto', titulo: 'Contacto', horario: 'De lunes a sábado, de 11:00 a 19:00.', direccion: '', telefono: '', email: '', whatsapp: true, instagram: true, como_llegar: false }
+          ]
+        }
       ]
     },
     {
@@ -82,11 +145,6 @@
       ajustes: {
         estilo: 'editorial', letra: 'serif',
         bienvenida: 'Joyas hechas a mano en plata 925, en un pequeño taller de Santiago.',
-        secciones: [
-          { titulo: 'Nosotros', texto: 'Cada pieza se funde, se lima y se pule a mano, así que ninguna es exactamente igual a otra. Trabajamos con plata 925 y baño de oro de 18 k.' },
-          { titulo: 'Plazos y despacho', texto: 'Las piezas con stock salen en 2 días hábiles. Las piezas a pedido demoran lo que dice cada una y te avisamos cuando estén listas.\n\nEnviamos a todo Chile por courier.' },
-          { titulo: 'Cuidados', texto: 'Guarda tus joyas por separado en su bolsita. Evita el perfume, el cloro y el agua de mar. Para limpiarlas, un paño suave basta.' }
-        ],
         prefijo_pedido: 'BRI', pedido_minimo: 0,
         retiro_activo: true, retiro_texto: 'Retiro en el taller (Providencia), con hora acordada.',
         despacho_activo: true, despacho_texto: 'Enviamos en 2 días hábiles; las piezas a pedido, cuando estén listas.',
@@ -108,7 +166,40 @@
         { cat: 'collares', nombre: 'Collar Marea', variante_nombre: 'Largo', variantes: '40 cm, 45 cm, 50 cm: 44000', precio: 42000, stock: 4, descripcion: 'Medalla de plata con olas grabadas, en cadena fina.', fotos: ['joyas-collar-marea'] },
         { cat: 'collares', nombre: 'Pulsera Arena', precio: 29000, stock: 6, descripcion: 'Bolitas de plata con detalles en baño de oro. Elástica, talla única.', fotos: ['joyas-pulsera-arena'] }
       ],
-      opciones: []
+      opciones: [],
+      paginas: [
+        { titulo: 'Tienda', bloques: [{ tipo: 'productos', titulo: '', categorias: [], resto: true }] },
+        {
+          titulo: 'Nosotros', bloques: [
+            { tipo: 'texto_foto', titulo: 'Nosotros', texto: 'Cada pieza se funde, se lima y se pule a mano, así que ninguna es exactamente igual a otra. Trabajamos con plata 925 y baño de oro de 18 k.', foto: 'joyas-anillo-raiz', lado: 'derecha' },
+            {
+              tipo: 'galeria', titulo: 'Del taller', forma: 'carrusel', fotos: [
+                { foto: 'joyas-anillo-ola-plata', pie: 'Anillo Ola en plata' }, { foto: 'joyas-anillo-ola-oro', pie: 'Anillo Ola con baño de oro' },
+                { foto: 'joyas-aros-luna', pie: 'Aros Luna' }, { foto: 'joyas-collar-marea', pie: 'Collar Marea' }, { foto: 'joyas-pulsera-arena', pie: 'Pulsera Arena' }
+              ]
+            },
+            {
+              tipo: 'resenas', titulo: 'Lo que dicen', items: [
+                { nombre: 'Isidora', texto: 'El anillo Ola es precioso y se nota que está hecho a mano. Lo uso todos los días.', detalle: 'Reseña de ejemplo' },
+                { nombre: 'Tomás', texto: 'Lo compré para regalar y llegó en una cajita linda, con una nota escrita a mano.', detalle: 'Reseña de ejemplo' }
+              ]
+            }
+          ]
+        },
+        {
+          titulo: 'Plazos y despacho', bloques: [
+            { tipo: 'texto', titulo: 'Plazos y despacho', texto: 'Las piezas con stock salen en 2 días hábiles. Las piezas a pedido demoran lo que dice cada una y te avisamos cuando estén listas.\n\nEnviamos a todo Chile por courier.' },
+            {
+              tipo: 'preguntas', titulo: 'Preguntas frecuentes', items: [
+                { pregunta: '¿Cómo sé mi talla de anillo?', respuesta: 'Mide por dentro un anillo que te quede bien y escríbenos los milímetros en el comentario del pedido. Si tienes dudas, te ayudamos por WhatsApp.' },
+                { pregunta: '¿Puedo cambiar una pieza?', respuesta: 'Sí, dentro de 10 días si está sin uso. Las piezas hechas a tu talla no tienen cambio.' },
+                { pregunta: '¿La plata se oscurece?', respuesta: 'Con el tiempo un poco: es normal. Un paño suave la deja como nueva.' }
+              ]
+            }
+          ]
+        },
+        { titulo: 'Cuidados', bloques: [{ tipo: 'texto', titulo: 'Cuidados', texto: 'Guarda tus joyas por separado en su bolsita. Evita el perfume, el cloro y el agua de mar. Para limpiarlas, un paño suave basta.' }] }
+      ]
     }
   ];
 
@@ -168,7 +259,7 @@
   var cadena = function (lista, fn) { return lista.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); };
 
   /**
-   * Llena una tienda con un kit: ajustes y textos, logo y portada, categorías, productos con fotos y opciones.
+   * Llena una tienda con un kit: ajustes, logo y portada, categorías, productos con fotos, opciones y su página.
    * panel(accion, datos) llama al motor con la sesión del panel de esa tienda. opc.conLogo === false no toca el logo.
    * Devuelve los ids creados: { categorias: {ref: id}, productos: {ref: id}, opciones: {campo: id} }.
    */
@@ -219,7 +310,56 @@
           datos: { campo: o.campo, opciones: o.opciones, obligatorio: o.obligatorio, activo: true, orden: i + 1, productos: o.productos.map(function (r) { return ids.productos[r]; }).join(',') }
         }).then(function (r) { ids.opciones[o.campo] = r.id; });
       });
+    }).then(function () {
+      return publicarPagina(kit, ids, panel, avance);
     }).then(function () { return ids; });
+  }
+
+  /** Nombres de las fotos que usan los bloques de unas páginas de kit (texto con foto y galerías), sin repetir. */
+  function fotosDePaginas(paginas) {
+    var nombres = [];
+    (paginas || []).forEach(function (p) {
+      ((p && p.bloques) || []).forEach(function (b) {
+        if (b.tipo === 'texto_foto' && b.foto) nombres.push(b.foto);
+        if (b.tipo === 'galeria') (b.fotos || []).forEach(function (f) { if (f && f.foto) nombres.push(f.foto); });
+      });
+    });
+    return nombres.filter(function (x, i, a) { return a.indexOf(x) === i; });
+  }
+
+  /**
+   * Publica la página de un kit (kit.paginas) como si el dueño la armara en «Tu página»: sube las fotos de sus bloques,
+   * cambia refs y nombres de fotos por los ids reales y publica. Sin kit.paginas no hace nada (páginas automáticas).
+   */
+  function publicarPagina(kit, ids, panel, avance) {
+    if (!kit.paginas || !kit.paginas.length) return Promise.resolve(null);
+    var fotos = {}, lista = fotosDePaginas(kit.paginas);
+    return cadena(lista, function (nombre, i) {
+      avance('Fotos de la página (' + (i + 1) + ' de ' + lista.length + ')…');
+      return imagenDe(kit, nombre, 1200, 1200, 1600).then(function (img) { return panel('panel.subirImagenPagina', { archivo: img }); })
+        .then(function (r) { fotos[nombre] = r.id; });
+    }).then(function () {
+      avance('Páginas y bloques…');
+      return panel('panel.pagina');
+    }).then(function (r) {
+      var doc = r.pagina, nb = 0;
+      doc.paginas = kit.paginas.map(function (p, i) {
+        return {
+          id: 'p' + (i + 1), titulo: p.titulo, oculta: !!p.oculta,
+          bloques: (p.bloques || []).map(function (b) {
+            var o = {};
+            Object.keys(b).forEach(function (k) { o[k] = b[k]; });
+            o.id = 'b' + (++nb);
+            if (b.tipo === 'productos') o.categorias = (b.categorias || []).map(function (ref) { return ids.categorias[ref]; }).filter(Boolean);
+            if (b.tipo === 'destacados') o.productos = (b.productos || []).map(function (ref) { return ids.productos[ref]; }).filter(Boolean);
+            if (b.tipo === 'texto_foto') o.foto = fotos[b.foto] || '';
+            if (b.tipo === 'galeria') o.fotos = (b.fotos || []).map(function (f) { return { id: fotos[f.foto] || '', pie: f.pie || '' }; });
+            return o;
+          })
+        };
+      });
+      return panel('panel.publicar', { pagina: doc });
+    });
   }
 
   /**
@@ -321,5 +461,5 @@
     });
   }
 
-  G.demos = { lista: DEMOS, crear: crear, llenar: llenar, pedidosDePrueba: pedidosDePrueba, llenarPropuesta: llenarPropuesta, dibujoAJpg: dibujoAJpg, fotoAJpg: fotoAJpg };
+  G.demos = { lista: DEMOS, crear: crear, llenar: llenar, pedidosDePrueba: pedidosDePrueba, llenarPropuesta: llenarPropuesta, dibujoAJpg: dibujoAJpg, fotoAJpg: fotoAJpg, fotosDePaginas: fotosDePaginas };
 })();

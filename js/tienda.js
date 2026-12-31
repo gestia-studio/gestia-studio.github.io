@@ -1,31 +1,28 @@
 /* Plantilla Catálogo · la tienda de la página pública: elegir, entrega y fecha, datos y pago, listo.
    El carrito es el botón de la bolsa, arriba a la derecha: abre el pedido desde la derecha, donde se agregan o quitan
-   unidades. La barra de abajo lleva el total y los botones para seguir. Si las categorías tienen pestaña, el catálogo se ve por pestañas (las elige el
-   menú de la cabecera, en publico.js). */
+   unidades. La barra de abajo lleva el total y los botones para seguir. La tienda vive en el bloque de Productos de cada
+   página de «Tu página» (publico.js la mueve ahí): cada página dice qué categorías muestra, y el carrito sigue al cambiar
+   de página. Los bloques de Productos destacados usan las mismas tarjetas. En la vista previa del dueño no se envían pedidos. */
 (function () {
   var G = window.Gestia, $ = G.$, esc = G.esc;
   var S = null; // estado de la tienda
 
-  G.tienda = {
-    iniciar: iniciar, verPestana: verPestana, enPagina: enPagina,
-    pestanas: function () { return S ? S.pestanas.map(function (p) { return { clave: p.clave, nombre: p.nombre }; }) : []; }
-  };
+  G.tienda = { iniciar: iniciar, verPagina: verPagina, enPagina: enPagina, pintarDestacados: pintarDestacados };
 
   // ---------- arranque ----------
-  function iniciar(r, slug) {
+  /** op = {vistaPrevia}: la del dueño, donde se puede probar todo menos enviar el pedido. */
+  function iniciar(r, slug, op) {
     var cat = r.catalogo;
     S = {
       slug: slug, m: r.negocio, cat: cat, prod: {}, lineas: [], sig: 1, paso: 'elegir',
       entrega: { tipo: cat.entregas.length === 1 ? cat.entregas[0] : '', zona: '', direccion: '' },
       fecha: '', mes: '', refs: [], comprobante: null, cliente: { nombre: '', telefono: '', instagram: '' }, comentario: '', contacto: '',
-      enviando: false, listo: null, pestanas: [], pestana: '', abiertas: {}, enPagina: false, volver: ''
+      enviando: false, listo: null, pagina: '', filtro: null, abiertas: {}, enPagina: false, volver: '', vistaPrevia: !!(op && op.vistaPrevia)
     };
     cat.productos.forEach(function (p) { S.prod[p.id] = p; });
-    S.pestanas = calcularPestanas(cat);
     // Antes la página recordaba los pedidos hechos en este navegador («Tus pedidos»), pero no son de una persona: en un
     // teléfono o computador compartido se veían los de otros. Ya no se guardan, y se borra lo que quedó.
     try { localStorage.removeItem('gestia:pedidos:' + slug); } catch (e) { }
-    S.pestana = S.pestanas.length ? S.pestanas[0].clave : '';
     var necesitaEntrega = cat.pide_fecha || cat.entregas.length > 1 || cat.entregas.indexOf('despacho') >= 0;
     S.pasos = ['elegir'].concat(necesitaEntrega ? ['entrega'] : []).concat(['datos']);
     document.querySelector('.pub').classList.add('con-tienda');
@@ -33,43 +30,27 @@
     $('botonCarrito').onclick = abrirCarrito;
     $('veloCarrito').onclick = cerrarCarrito;
     G.mostrar('tienda', true);
-    pintar();
   }
 
-  // ---------- pestañas ----------
-  function claveDe(t) {
-    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pestana';
-  }
-  /** Pestañas según las categorías con productos, en su orden. Con menos de 2 no hay pestañas: todo se ve junto. */
-  function calcularPestanas(cat) {
-    var nombres = [];
-    cat.categorias.forEach(function (c) {
-      if (c.pestana && nombres.indexOf(c.pestana) < 0 && cat.productos.some(function (p) { return p.categoria_id === c.id; })) nombres.push(c.pestana);
-    });
-    if (nombres.length < 2) return [];
-    var usadas = { tienda: true };
-    return nombres.map(function (n) {
-      var base = claveDe(n), clave = base, i = 2;
-      while (usadas[clave]) clave = base + '-' + (i++);
-      usadas[clave] = true;
-      return { clave: clave, nombre: n };
-    });
-  }
-  /** Clave de la pestaña donde va una categoría: las sin pestaña (y los productos sin categoría) van en la primera. */
-  function pestanaDe(c) {
-    if (!S.pestanas.length) return '';
-    var x = c && c.pestana ? S.pestanas.filter(function (p) { return p.nombre === c.pestana; })[0] : null;
-    return (x || S.pestanas[0]).clave;
-  }
-  /** Muestra una pestaña. Cambiar de pestaña a mitad del pedido vuelve a elegir (sin perder lo escrito). */
-  function verPestana(clave) {
-    var x = S.pestanas.filter(function (p) { return p.clave === clave; })[0];
-    var nueva = x ? x.clave : S.pestanas.length ? S.pestanas[0].clave : '';
-    if (nueva !== S.pestana && (S.paso === 'entrega' || S.paso === 'datos')) { leerFormulario(); S.paso = 'elegir'; }
-    S.pestana = nueva;
+  // ---------- páginas ----------
+  /**
+   * Muestra la tienda de una página. filtro = {todas, categorias: [ids], resto, asignadas: {id: true}}: todas = el
+   * catálogo entero; si no, esas categorías y, con resto, las que ningún bloque eligió (y los productos sin categoría).
+   * Cambiar de página a mitad del pedido vuelve a elegir (sin perder lo escrito).
+   */
+  function verPagina(clave, filtro) {
+    if (clave !== S.pagina && (S.paso === 'entrega' || S.paso === 'datos')) { leerFormulario(); S.paso = 'elegir'; }
+    S.pagina = clave;
+    S.filtro = filtro || null;
     pintar();
   }
-  /** Se está viendo un texto (Nosotros, Cuidados…): el carrito se guarda y se abre con el botón. volver = pestaña. */
+  function seVe(c) {
+    var f = S.filtro;
+    if (!f || f.todas) return true;
+    if (c && f.categorias.indexOf(String(c.id)) >= 0) return true;
+    return !!f.resto && (!c || !f.asignadas[String(c.id)]);
+  }
+  /** Se está viendo una página sin productos (Nosotros, Cuidados…): el carrito se abre con el botón. volver = página de la tienda. */
   function enPagina(si, volver) {
     S.enPagina = si;
     S.volver = volver || '';
@@ -148,7 +129,20 @@
     $('tienda').classList.toggle('sin-lado', S.paso === 'listo');
     if (S.paso === 'entrega') conectarEntrega();
     if (S.paso === 'datos') conectarDatos();
+    document.body.classList.toggle('en-pedido', S.paso !== 'elegir');
+    pintarDestacados();
     pintarBarra();
+  }
+
+  /** Bloques de Productos destacados de la página que se está viendo (con sus contadores al día). */
+  function pintarDestacados() {
+    if (!S) return;
+    document.querySelectorAll('[data-destacados]').forEach(function (el) {
+      var ps = el.getAttribute('data-destacados').split(',').map(function (id) { return S.prod[id]; }).filter(Boolean);
+      el.innerHTML = ps.map(tarjeta).join('');
+      var bloque = el.closest('.bloque');
+      if (bloque) G.mostrar(bloque, ps.length > 0);
+    });
   }
 
   function pasosHtml() {
@@ -200,18 +194,18 @@
       var ps = cat.productos.filter(function (p) { return p.categoria_id === c.id; });
       if (!ps.length) return;
       usadas[c.id] = true;
-      if (pestanaDe(c) !== S.pestana) return;
+      if (!seVe(c)) return;
       html += '<section class="t-seccion"><div class="t-seccion-cab"><h2>' + esc(c.nombre) + '</h2>' +
         (c.hasta ? '<span class="chip marca">Hasta el ' + esc(G.fechaLarga(c.hasta)) + '</span>' : '') + '</div>' +
         descripcionHtml(c) +
         '<div class="t-productos">' + ps.map(tarjeta).join('') + '</div></section>';
     });
     var sueltos = cat.productos.filter(function (p) { return !usadas[p.categoria_id]; });
-    if (sueltos.length && pestanaDe(null) === S.pestana) {
+    if (sueltos.length && seVe(null)) {
       html += '<section class="t-seccion">' + (html ? '<div class="t-seccion-cab"><h2>Siempre disponibles</h2></div>' : '') +
         '<div class="t-productos">' + sueltos.map(tarjeta).join('') + '</div></section>';
     }
-    return html;
+    return html || '<p class="muted t-vacio">Por ahora no hay productos aquí.</p>';
   }
 
   /** Descripción de una categoría: si es larga, el primer párrafo y «Leer más». */
@@ -707,6 +701,7 @@
 
   function enviar() {
     if (S.enviando) return;
+    if (S.vistaPrevia) return mostrarErrores(['Esta es la vista previa de tu página: aquí el pedido no se envía. En tu página publicada sí.']);
     var c = S.cliente, cat = S.cat, errores = [];
     if (c.nombre.trim().length < 2) errores.push('Escribe tu nombre.');
     if (cat.cliente.telefono === 'obligatorio' && !c.telefono.trim()) errores.push('Escribe tu WhatsApp.');

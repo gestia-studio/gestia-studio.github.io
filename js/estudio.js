@@ -228,9 +228,9 @@
 
   /** Lo que se copia al duplicar (lo mismo que hace el motor: L_configParaCopiar y Copiar.gs). */
   function copiaInfoHtml(origen) {
-    return '<div class="alerta info copia-info"><b>Se copia:</b> catálogo con sus fotos, portada, colores, estilo, letra, textos, entregas y mensajes.' +
-      '<br><b>No se copia:</b> nombre, WhatsApp, Instagram, logo, pedidos ni fechas bloqueadas' +
-      (origen.demo ? '.' : ', ni sus datos para transferir ni sus enlaces (son de otro cliente).') + '</div>';
+    return '<div class="alerta info copia-info"><b>Se copia:</b> catálogo con sus fotos, portada, colores, estilo, letras, su página publicada (páginas y bloques, con sus fotos), entregas y mensajes.' +
+      '<br><b>No se copia:</b> nombre, WhatsApp, Instagram, logo, pedidos, fechas bloqueadas ni cambios de su página sin publicar' +
+      (origen.demo ? '.' : ', ni sus datos para transferir, sus enlaces ni el correo, teléfono y dirección de su contacto (son de otro cliente).') + '</div>';
   }
 
   /** Formulario de tienda nueva. Con origen, duplica esa tienda: su plantilla, sus colores y su contenido. */
@@ -372,7 +372,7 @@
     };
   }
 
-  /** Copia el catálogo, fotos, estilo y textos de otra tienda a n, que debe estar vacía (recién creada). */
+  /** Copia el catálogo, fotos, estilo y página de otra tienda a n, que debe estar vacía (recién creada). */
   function copiarDe(n) {
     var otras = D.negocios.filter(function (x) { return x.slug !== n.slug && x.plantilla === n.plantilla; });
     if (!otras.length) return G.toast('No hay otra tienda con la plantilla ' + n.plantilla_nombre + ' para copiar.', 'error');
@@ -402,7 +402,7 @@
         listo();
         var c = r.copia;
         G.modal.abrir('<div class="centro" style="font-size:2.2rem">✓</div><h2 class="centro">Listo</h2>' +
-          '<p class="centro">' + esc(n.nombre) + ' ahora tiene ' + c.productos + (c.productos === 1 ? ' producto' : ' productos') + ', ' + c.categorias + (c.categorias === 1 ? ' categoría' : ' categorías') + ' y ' + c.fotos + (c.fotos === 1 ? ' foto' : ' fotos') + ' copiadas de ' + esc(o.nombre) + '.</p>' +
+          '<p class="centro">' + esc(n.nombre) + ' ahora tiene ' + c.productos + (c.productos === 1 ? ' producto' : ' productos') + ', ' + c.categorias + (c.categorias === 1 ? ' categoría' : ' categorías') + (c.paginas ? ', ' + c.paginas + (c.paginas === 1 ? ' página' : ' páginas') : '') + ' y ' + c.fotos + (c.fotos === 1 ? ' foto' : ' fotos') + ' copiadas de ' + esc(o.nombre) + '.</p>' +
           (r.avisos.length ? '<div class="alerta aviso">' + r.avisos.map(esc).join('<br>') + '</div>' : '') +
           '<p class="muted centro">Ahora entra a su panel para cambiar textos, precios y fotos.</p>' +
           '<div class="acciones" style="justify-content:center"><a class="btn sec" target="_blank" rel="noopener" href="' + esc(G.urlPublica(n.slug)) + '">Ver página ↗</a><button class="btn" id="cFicha">Volver a la ficha</button></div>', true);

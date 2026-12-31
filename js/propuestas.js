@@ -1,6 +1,6 @@
 /* Propuestas: contenido de muestra para la primera reunión con un cliente nuevo. El Estudio lo carga en su tienda
-   (en propuesta y todavía vacía) con "Llenar con una propuesta": estilo, textos, productos con dibujos en su paleta y
-   pedidos de prueba. Después, con el cliente, se cambian textos, precios y fotos por los reales. Se carga con
+   (en propuesta y todavía vacía) con "Llenar con una propuesta": estilo, productos con dibujos en su paleta, su página
+   con bloques (como en demos.js: kit.paginas) y pedidos de prueba. Después, con el cliente, se cambian textos, precios y fotos por los reales. Se carga con
    G.demos.llenarPropuesta (demos.js). Cada propuesta tiene armar(hoy), que devuelve el kit con las fechas
    calculadas desde hoy: temporadas que vienen y pedidos con días de entrega válidos. */
 (function () {
@@ -38,7 +38,7 @@
       clave: 'galletas-temporada',
       nombre: 'Galletas decoradas de temporada',
       para: 'Galletera',
-      resumen: 'Café y crema, letra redonda · personalizadas que se conversan por chat antes de pagar · San Valentín, Día de la Madre y Navidad programadas · 6 pedidos de prueba',
+      resumen: 'Café y crema, letra redonda · personalizadas que se conversan por chat antes de pagar · San Valentín, Día de la Madre y Navidad programadas · galería, preguntas y reseñas de ejemplo · 6 pedidos de prueba',
       armar: function (hoy) {
         var cerrados = [0];
         var sv = temporada(hoy, function (y) { return sumarDias(y + '-02-13', -50); }, function (y) { return y + '-02-13'; });
@@ -59,11 +59,6 @@
           ajustes: {
             estilo: 'clasico', letra: 'redonda',
             bienvenida: 'Galletas decoradas hechas a mano 🍪 Elige un pack de temporada o pide tu diseño personalizado.',
-            secciones: [
-              { titulo: 'Cómo pedir', texto: 'Pide con al menos 5 días de anticipación.\n\nPara galletas personalizadas (desde 12) cuéntanos tu idea o sube fotos de lo que te gustaría. Te escribimos por Instagram o WhatsApp, vemos juntas si se puede hacer y te mandamos la propuesta con el precio final. Pagas recién cuando estés de acuerdo.' },
-              { titulo: 'Temporadas', texto: 'San Valentín, Día de la Madre y Navidad tienen packs especiales que aparecen aquí unas semanas antes. Síguenos en Instagram para no perdértelos.' },
-              { titulo: 'Cuidados', texto: 'Guárdalas en un lugar fresco y seco, lejos del sol. En su bolsita sellada se mantienen ricas hasta 3 semanas.' }
-            ],
             mensaje_cerrado: 'Por ahora no estamos tomando pedidos. ¡Síguenos en Instagram para saber cuándo abrimos!',
             prefijo_pedido: 'GAL', pedido_minimo: 0,
             retiro_activo: true, retiro_texto: 'Retiro en domicilio (te enviamos la dirección por Instagram).',
@@ -100,6 +95,38 @@
           opciones: [
             { campo: 'Tamaño', opciones: 'Normal (7 cm), Grande (10 cm):600', obligatorio: true, productos: ['pers'] },
             { campo: 'Empaque', opciones: 'Bolsita individual, Caja de regalo:300', obligatorio: true, productos: ['pers'] }
+          ],
+          paginas: [
+            { titulo: 'Tienda', bloques: [{ tipo: 'productos', titulo: '', categorias: [], resto: true }] },
+            {
+              titulo: 'Galería', bloques: [
+                {
+                  tipo: 'galeria', titulo: 'Algunos de nuestros trabajos', forma: 'grilla', fotos: [
+                    { foto: 'galletera-personalizadas', pie: 'Personalizadas para un cumpleaños' }, { foto: 'galletera-degustacion', pie: 'Caja degustación' },
+                    { foto: 'galletera-sanvalentin', pie: 'San Valentín' }, { foto: 'galletera-mama', pie: 'Día de la Madre' }, { foto: 'galletera-navidad', pie: 'Navidad' }
+                  ]
+                },
+                {
+                  tipo: 'resenas', titulo: 'Lo que dicen', items: [
+                    { nombre: 'Clienta feliz', texto: 'Aquí van los comentarios de tus clientas: los copiamos juntas de tus mensajes o de Instagram.', detalle: 'Reseña de ejemplo' },
+                    { nombre: 'Cliente feliz', texto: 'Las galletas del baby shower quedaron igual a la foto que mandé. ¡Gracias!', detalle: 'Reseña de ejemplo' }
+                  ]
+                }
+              ]
+            },
+            {
+              titulo: 'Cómo pedir', bloques: [
+                { tipo: 'texto', titulo: 'Cómo pedir', texto: 'Pide con al menos 5 días de anticipación.\n\nPara galletas personalizadas (desde 12) cuéntanos tu idea o sube fotos de lo que te gustaría. Te escribimos por Instagram o WhatsApp, vemos juntas si se puede hacer y te mandamos la propuesta con el precio final. Pagas recién cuando estés de acuerdo.' },
+                {
+                  tipo: 'preguntas', titulo: 'Preguntas frecuentes', items: [
+                    { pregunta: '¿Cuándo aparecen los packs de temporada?', respuesta: 'San Valentín, Día de la Madre y Navidad tienen packs especiales que aparecen aquí unas semanas antes. Síguenos en Instagram para no perdértelos.' },
+                    { pregunta: '¿Cuánto duran las galletas?', respuesta: 'Guárdalas en un lugar fresco y seco, lejos del sol. En su bolsita sellada se mantienen ricas hasta 3 semanas.' },
+                    { pregunta: '¿Cuándo pago una galleta personalizada?', respuesta: 'Recién cuando conversamos tu idea y estás de acuerdo con la propuesta y el precio final.' }
+                  ]
+                },
+                { tipo: 'contacto', titulo: 'Contacto', horario: '', direccion: '', telefono: '', email: '', whatsapp: true, instagram: true, como_llegar: false }
+              ]
+            }
           ],
           pedidos: [
             {
@@ -150,10 +177,26 @@
      viaja en un archivo .json que se elige en el Estudio y se lee en el navegador. Se arma con
      herramientas/empaquetar-propuesta.js. Es un kit como los de arriba, pero sin armar(hoy):
      { formato: 'gestia-propuesta', version: 1, titulo, para, resumen, color_principal, color_fondo, logo, portada,
-       ajustes, categorias, productos, opciones, pedidos, imagenes: { 'nombre.jpg': 'data:image/jpeg;base64,…' } }
-     logo, portada, productos[].fotos y pedidos[].referencias nombran imágenes de "imagenes". La fecha de un pedido
-     puede ser 'AAAA-MM-DD' o '+N' (N días desde el día en que se carga, saltando los días cerrados). */
-  var ARCHIVO = { formato: 'gestia-propuesta', version: 1, maxMB: 60, maxCategorias: 40, maxProductos: 300, maxImagenes: 1000, maxFotos: 6, maxReferencias: 4, maxPedidos: 30 };
+       ajustes, categorias, productos, opciones, paginas, pedidos, imagenes: { 'nombre.jpg': 'data:image/jpeg;base64,…' } }
+     logo, portada, productos[].fotos, pedidos[].referencias y las fotos de los bloques de paginas nombran imágenes de
+     "imagenes". La fecha de un pedido puede ser 'AAAA-MM-DD' o '+N' (N días desde el día en que se carga, saltando
+     los días cerrados). paginas es opcional: sin ella, la página se arma sola con las pestañas de las categorías
+     (categorias[].pestana, la forma de antes) y las secciones de texto de ajustes. */
+  var ARCHIVO = { formato: 'gestia-propuesta', version: 1, maxMB: 60, maxCategorias: 40, maxProductos: 300, maxImagenes: 1000, maxFotos: 6, maxReferencias: 4, maxPedidos: 30, maxPaginas: 8, maxBloques: 20 };
+  var TIPOS_BLOQUE = ['texto', 'texto_foto', 'galeria', 'botones', 'productos', 'destacados', 'preguntas', 'resenas', 'contacto'];
+
+  /** Nombres de las fotos que usan los bloques de unas páginas (texto con foto y galerías). */
+  function fotosDePaginas(paginas) {
+    var nombres = [];
+    (Array.isArray(paginas) ? paginas : []).forEach(function (p) {
+      ((p && Array.isArray(p.bloques)) ? p.bloques : []).forEach(function (b) {
+        if (!b) return;
+        if (b.tipo === 'texto_foto' && b.foto) nombres.push(b.foto);
+        if (b.tipo === 'galeria') (Array.isArray(b.fotos) ? b.fotos : []).forEach(function (f) { nombres.push(f && f.foto); });
+      });
+    });
+    return nombres;
+  }
   var CAMPOS_PRODUCTO = ['ref', 'cat', 'nombre', 'descripcion', 'precio', 'unidad', 'stock', 'minimo', 'capacidad', 'personalizable', 'conversar',
     'variante_nombre', 'variantes', 'encargo_dias', 'fotos'];
   var FECHA = /^\d{4}-\d{2}-\d{2}$/, RELATIVA = /^\+\d{1,3}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -249,6 +292,29 @@
       if (refs.length > ARCHIVO.maxReferencias) err.push(donde + ': máximo ' + ARCHIVO.maxReferencias + ' fotos de referencia.');
       refs.forEach(function (f) { foto(f, donde); });
     });
+
+    if (k.paginas != null && !Array.isArray(k.paginas)) err.push('"paginas" debe ser una lista.');
+    var paginas = lista(k.paginas), titulos = {};
+    if (paginas.length > ARCHIVO.maxPaginas) err.push('Son demasiadas páginas (máximo ' + ARCHIVO.maxPaginas + ').');
+    var conProductos = 0;
+    paginas.forEach(function (p, i) {
+      if (!esObjeto(p) || !hayTexto(p.titulo)) return err.push('Página ' + (i + 1) + ': le falta el título (lo que se ve en el menú).');
+      var donde = 'Página ' + p.titulo, t = p.titulo.trim().toLowerCase();
+      if (tiene(titulos, t)) err.push('Hay dos páginas que se llaman «' + p.titulo + '».');
+      titulos[t] = true;
+      var bloques = lista(p.bloques);
+      if (bloques.length > ARCHIVO.maxBloques) err.push(donde + ': tiene ' + bloques.length + ' bloques (máximo ' + ARCHIVO.maxBloques + ').');
+      bloques.forEach(function (b, j) {
+        if (!esObjeto(b) || TIPOS_BLOQUE.indexOf(b.tipo) < 0) return err.push(donde + ', bloque ' + (j + 1) + ': el tipo debe ser uno de ' + TIPOS_BLOQUE.join(', ') + '.');
+        if (b.tipo === 'productos') {
+          if (!p.oculta) conProductos++;
+          lista(b.categorias).forEach(function (r) { if (!tiene(cats, r)) err.push(donde + ': no hay una categoría con ref «' + r + '».'); });
+        }
+        if (b.tipo === 'destacados') lista(b.productos).forEach(function (r) { if (!tiene(prods, r)) err.push(donde + ': no hay un producto con ref «' + r + '».'); });
+      });
+      fotosDePaginas([p]).forEach(function (f) { foto(f, donde); });
+    });
+    if (paginas.length && !conProductos) err.push('Ninguna página tiene un bloque de productos: ahí se hacen los pedidos.');
     return err;
   }
 
@@ -274,10 +340,11 @@
     [k.logo, k.portada].forEach(function (f) { if (f) usadas[f] = true; });
     k.productos.forEach(function (p) { (p.fotos || []).forEach(function (f) { usadas[f] = true; }); });
     (k.pedidos || []).forEach(function (p) { (p.referencias || []).forEach(function (f) { usadas[f] = true; }); });
+    fotosDePaginas(k.paginas).forEach(function (f) { usadas[f] = true; });
     return {
       clave: 'archivo', archivo: true,
       nombre: k.titulo, para: k.para || '', resumen: k.resumen || '',
-      cuenta: { categorias: k.categorias.length, productos: k.productos.length, opciones: (k.opciones || []).length, pedidos: (k.pedidos || []).length, fotos: Object.keys(usadas).length },
+      cuenta: { categorias: k.categorias.length, productos: k.productos.length, opciones: (k.opciones || []).length, paginas: (k.paginas || []).length, pedidos: (k.pedidos || []).length, fotos: Object.keys(usadas).length },
       armar: function (hoy) {
         // Copia sin las imágenes (son grandes y no cambian) y solo con lo que el kit usa.
         var c = JSON.parse(JSON.stringify(k, function (clave, v) { return clave === 'imagenes' ? undefined : v; }));
@@ -294,6 +361,7 @@
             return d;
           }),
           opciones: (c.opciones || []).map(function (o) { return { campo: o.campo, opciones: o.opciones, obligatorio: !!o.obligatorio, productos: o.productos }; }),
+          paginas: c.paginas || null,
           pedidos: (c.pedidos || []).map(function (p) {
             if (RELATIVA.test(String(p.fecha || ''))) p.fecha = entrega(hoy, Number(String(p.fecha).slice(1)), cerrados);
             return p;
@@ -305,7 +373,7 @@
   }
 
   G.propuestas = {
-    lista: PROPUESTAS, archivo: ARCHIVO, validarArchivo: validarArchivo, desdeArchivo: desdeArchivo,
+    lista: PROPUESTAS, archivo: ARCHIVO, validarArchivo: validarArchivo, desdeArchivo: desdeArchivo, fotosDePaginas: fotosDePaginas,
     fechas: { sumarDias: sumarDias, diaSemana: diaSemana, temporada: temporada, diaDeLaMadre: diaDeLaMadre, entrega: entrega }
   };
 })();
