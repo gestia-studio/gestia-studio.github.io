@@ -1,6 +1,6 @@
 /* Plantilla Catálogo · la tienda de la página pública: elegir, entrega y fecha, datos y pago, listo.
-   El carrito va a la derecha en computador; en el celular se abre desde la derecha con el botón de arriba (y la barra de
-   abajo lleva los botones para seguir). Si las categorías tienen pestaña, el catálogo se ve por pestañas (las elige el
+   El carrito es el botón de la bolsa, arriba a la derecha: abre el pedido desde la derecha, donde se agregan o quitan
+   unidades. La barra de abajo lleva el total y los botones para seguir. Si las categorías tienen pestaña, el catálogo se ve por pestañas (las elige el
    menú de la cabecera, en publico.js). */
 (function () {
   var G = window.Gestia, $ = G.$, esc = G.esc;
@@ -245,15 +245,17 @@
         nota = '<div class="t-detalle t-encargo">' + (ap >= cantidadDe(p.id) ? 'A pedido' : ap + ' a pedido') + ' · se elabora en ' + esc(p.plazo) + '</div>';
       }
       if (p.conversar) nota += '<div class="t-detalle t-encargo">Precio final al conversar tu propuesta</div>';
-      return '<div class="linea"><div><b>' + l.cantidad + ' × ' + esc(p.nombre) + '</b>' +
+      return '<div class="linea"><div><b>' + (editable ? '' : l.cantidad + ' × ') + esc(p.nombre) + '</b>' +
         (d ? '<div class="t-detalle">' + esc(d) + '</div>' : '') + nota +
-        (editable ? '<div class="acciones-linea">' + (configurable(p) ? '<button type="button" class="boton-texto" data-editar="' + l.key + '">Cambiar</button>' : '') +
+        (editable ? '<div class="acciones-linea"><span class="contador chico"><button type="button" data-linea-menos="' + l.key + '" aria-label="Quitar uno">−</button>' +
+          '<span>' + l.cantidad + '</span><button type="button" data-linea-mas="' + l.key + '" aria-label="Agregar uno">+</button></span>' +
+          (configurable(p) ? '<button type="button" class="boton-texto" data-editar="' + l.key + '">Cambiar</button>' : '') +
           '<button type="button" class="boton-texto" data-quitar="' + l.key + '">Quitar</button></div>' : '') +
         '</div><b>' + monto(l.cantidad * precioLinea(l), p.conversar) + '</b></div>';
     }).join('');
   }
 
-  // ---------- el carrito (a la derecha) ----------
+  // ---------- el carrito (botón de la bolsa y panel desde la derecha) ----------
   var BOLSA = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>';
 
@@ -357,10 +359,12 @@
   document.addEventListener('click', function (ev) {
     if (!S) return;
     var t = ev.target.closest('[data-mas],[data-menos],[data-elegir],[data-ver],[data-editar],[data-quitar],[data-mes],[data-dia],[data-quitar-ref],[data-foto],' +
-      '[data-leer],[data-seguir],[data-atras],[data-abrir-carrito],[data-cerrar-carrito]');
+      '[data-leer],[data-seguir],[data-atras],[data-abrir-carrito],[data-cerrar-carrito],[data-linea-mas],[data-linea-menos]');
     if (!t) return;
     if (t.hasAttribute('data-cerrar-carrito')) cerrarCarrito(); // si es un enlace, además navega
     else if (t.hasAttribute('data-abrir-carrito')) abrirCarrito();
+    else if (t.hasAttribute('data-linea-mas')) cambiarLinea(t.getAttribute('data-linea-mas'), 1);
+    else if (t.hasAttribute('data-linea-menos')) cambiarLinea(t.getAttribute('data-linea-menos'), -1);
     else if (t.hasAttribute('data-seguir')) { cerrarCarrito(); seguir(); }
     else if (t.hasAttribute('data-atras')) { cerrarCarrito(); atras(); }
     else if (t.hasAttribute('data-leer')) {
@@ -410,6 +414,17 @@
     else l.cantidad = nuevo;
     pintar();
     if (delta > 0) saltar();
+  }
+
+  /** + y − de una línea del carrito (con sus opciones). Bajo el mínimo del producto, la línea se quita. */
+  function cambiarLinea(key, delta) {
+    var l = S.lineas.filter(function (x) { return x.key === key; })[0];
+    if (!l) return;
+    var p = S.prod[l.producto], nuevo = l.cantidad + delta;
+    if (delta > 0 && quedan(p) < delta) return G.toast(p.stock > 0 ? 'Solo quedan ' + p.stock : 'No quedan más', 'error');
+    if (nuevo < Math.max(1, p.minimo)) S.lineas = S.lineas.filter(function (x) { return x !== l; });
+    else l.cantidad = nuevo;
+    pintar();
   }
 
   /** Ventana para elegir opciones (y describir, si es personalizado). linea = la que se está cambiando. */
@@ -624,8 +639,7 @@
         '<label class="btn sec chico subir" id="btnRefs">Subir fotos<input type="file" id="dRefs" accept="image/*" multiple></label></div>';
     }
 
-    // En el celular el resumen va aquí, antes de enviar; en computador ya está en el carrito de la derecha.
-    html += '<div class="card t-carrito t-solo-movil"><h2>Resumen</h2>' + lineasHtml(false) + '<hr class="separador">' + entregaResumen() + totalesHtml() + '</div>';
+    html += '<div class="card t-carrito"><h2>Resumen</h2>' + lineasHtml(false) + '<hr class="separador">' + entregaResumen() + totalesHtml() + '</div>';
 
     if (hayConversar()) {
       html += '<div class="card"><h2>Pago</h2><p>No pagas todavía. Te escribiremos para conversar tu diseño y, cuando estés de acuerdo con la propuesta, te enviamos el enlace para pagar.</p></div>';
