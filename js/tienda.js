@@ -22,6 +22,9 @@
     };
     cat.productos.forEach(function (p) { S.prod[p.id] = p; });
     S.pestanas = calcularPestanas(cat);
+    // Antes la página recordaba los pedidos hechos en este navegador («Tus pedidos»), pero no son de una persona: en un
+    // teléfono o computador compartido se veían los de otros. Ya no se guardan, y se borra lo que quedó.
+    try { localStorage.removeItem('gestia:pedidos:' + slug); } catch (e) { }
     S.pestana = S.pestanas.length ? S.pestanas[0].clave : '';
     var necesitaEntrega = cat.pide_fecha || cat.entregas.length > 1 || cat.entregas.indexOf('despacho') >= 0;
     S.pasos = ['elegir'].concat(necesitaEntrega ? ['entrega'] : []).concat(['datos']);
@@ -135,7 +138,7 @@
 
   // ---------- pintar ----------
   function pintar() {
-    var html = misPedidosHtml();
+    var html = '';
     if (S.paso !== 'listo') html += pasosHtml();
     if (S.paso === 'elegir') html += elegirHtml();
     else if (S.paso === 'entrega') html += entregaHtml();
@@ -146,15 +149,6 @@
     if (S.paso === 'entrega') conectarEntrega();
     if (S.paso === 'datos') conectarDatos();
     pintarBarra();
-  }
-
-  function misPedidosHtml() {
-    if (S.paso === 'listo') return '';
-    var lista = guardados();
-    if (!lista.length) return '';
-    return '<div class="t-mis-pedidos">Tus pedidos: ' + lista.slice(0, 3).map(function (x) {
-      return '<a href="' + esc(G.urlPedido(S.slug, x.id, x.t)) + '">' + esc(x.id) + '</a>';
-    }).join(' · ') + '</div>';
   }
 
   function pasosHtml() {
@@ -742,7 +736,6 @@
     G.api('publico.pedir', datos, { n: S.slug }).then(function (r) {
       S.enviando = false;
       S.listo = r;
-      guardar(r);
       S.paso = 'listo';
       pintar();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -804,13 +797,4 @@
     return html;
   }
 
-  // ---------- pedidos guardados en este teléfono ----------
-  function guardados() {
-    try { return JSON.parse(localStorage.getItem('gestia:pedidos:' + S.slug) || '[]'); } catch (e) { return []; }
-  }
-  function guardar(r) {
-    var lista = guardados().filter(function (x) { return x.id !== r.pedido.id; });
-    lista.unshift({ id: r.pedido.id, t: r.token, fecha: r.pedido.fecha_entrega || '' });
-    try { localStorage.setItem('gestia:pedidos:' + S.slug, JSON.stringify(lista.slice(0, 5))); } catch (e) { }
-  }
 })();
