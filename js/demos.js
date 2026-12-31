@@ -1,6 +1,7 @@
 /* Tiendas de ejemplo para mostrar en reuniones. El Estudio las crea con el motor real (como cualquier negocio, marcadas
    como "demo") y las llena desde aquí: ajustes, textos, categorías, productos y fotos. Los dibujos están en web/demo/
-   (se generan con herramientas/dibujos-demo.js) y se convierten a JPG en el navegador antes de subirlos. */
+   (se generan con herramientas/dibujos-demo.js) y se convierten a JPG en el navegador antes de subirlos. Las propuestas
+   que vienen en un archivo traen fotos en vez de dibujos (kit.imagenes): se achican igual que en el panel. */
 (function () {
   var G = window.Gestia = window.Gestia || {};
 
@@ -129,6 +130,41 @@
     });
   }
 
+  /**
+   * Una foto que viene dentro de un archivo de propuesta (data URL), achicada como las que sube el dueño en su panel:
+   * el lado mayor queda en max px como mucho, sin deformarla ni agrandarla. Los PNG siguen siendo PNG (por si el logo
+   * tiene fondo transparente); lo demás queda en JPG.
+   */
+  function fotoAJpg(nombre, datos, max) {
+    return new Promise(function (ok, mal) {
+      var img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        var esc = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * esc));
+        c.height = Math.max(1, Math.round(h * esc));
+        var x = c.getContext('2d');
+        var png = /^data:image\/png/.test(datos);
+        if (!png) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
+        x.drawImage(img, 0, 0, c.width, c.height);
+        var tipo = png ? 'image/png' : 'image/jpeg';
+        ok({ nombre: nombre.replace(/\.[^.]+$/, '') + (png ? '.png' : '.jpg'), tipo: tipo, base64: c.toDataURL(tipo, 0.88).split(',')[1] });
+      };
+      img.onerror = function () { mal(new Error('No pude leer la foto ' + nombre + ' del archivo.')); };
+      img.src = datos;
+    });
+  }
+
+  /**
+   * Imagen de un kit: si el kit la trae (propuesta desde un archivo) es una foto y se achica a max px; si no, es un
+   * dibujo de web/demo y se dibuja de ancho × alto.
+   */
+  function imagenDe(kit, nombre, ancho, alto, max) {
+    var datos = kit.imagenes && Object.prototype.hasOwnProperty.call(kit.imagenes, nombre) ? kit.imagenes[nombre] : '';
+    return datos ? fotoAJpg(nombre, datos, max) : dibujoAJpg(nombre, ancho, alto);
+  }
+
   var cadena = function (lista, fn) { return lista.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); };
 
   /**
@@ -146,15 +182,16 @@
     a.color_principal = kit.color_principal;
     return panel('panel.guardarAjustes', a).then(function () {
       avance('Logo y portada…');
-      if (opc.conLogo === false) return null;
-      return dibujoAJpg(kit.logo, 600, 600).then(function (img) { return panel('panel.subirLogo', { archivo: img }); });
+      if (opc.conLogo === false || !kit.logo) return null;
+      return imagenDe(kit, kit.logo, 600, 600, 600).then(function (img) { return panel('panel.subirLogo', { archivo: img }); });
     }).then(function () {
-      return dibujoAJpg(kit.portada, 1600, 900).then(function (img) { return panel('panel.subirPortada', { archivo: img }); });
+      if (!kit.portada) return null;
+      return imagenDe(kit, kit.portada, 1600, 900, 1800).then(function (img) { return panel('panel.subirPortada', { archivo: img }); });
     }).then(function () {
       return cadena(kit.categorias, function (c, i) {
         avance('Categoría: ' + c.nombre);
         return panel('panel.guardarCatalogo', {
-          tipo: 'categoria', datos: { nombre: c.nombre, descripcion: c.descripcion || '', desde: c.desde || '', hasta: c.hasta || '', activa: true, orden: i + 1 }
+          tipo: 'categoria', datos: { nombre: c.nombre, descripcion: c.descripcion || '', desde: c.desde || '', hasta: c.hasta || '', pestana: c.pestana || '', activa: true, orden: i + 1 }
         }).then(function (r) { ids.categorias[c.ref] = r.id; });
       });
     }).then(function () {
@@ -169,7 +206,8 @@
         return panel('panel.guardarCatalogo', { tipo: 'producto', datos: d }).then(function (r) {
           ids.productos[p.ref || p.nombre] = r.id;
           return cadena(p.fotos || [], function (f, j) {
-            return dibujoAJpg(f, 1200, 1200).then(function (img) { return panel('panel.subirFoto', { id: r.id, agregar: j > 0, archivo: img }); });
+            avance('Producto ' + (i + 1) + ' de ' + kit.productos.length + ': ' + p.nombre + (p.fotos.length > 1 ? ' (foto ' + (j + 1) + ' de ' + p.fotos.length + ')' : ''));
+            return imagenDe(kit, f, 1200, 1200, 1400).then(function (img) { return panel('panel.subirFoto', { id: r.id, agregar: j > 0, archivo: img }); });
           });
         });
       });
@@ -224,7 +262,7 @@
     return cadena(lista, function (p, i) {
       avance('Pedido de prueba ' + (i + 1) + ' de ' + lista.length + ': ' + p.cliente.nombre);
       var id = '';
-      return Promise.all((p.referencias || []).map(function (f) { return dibujoAJpg(f, 1000, 1000); })).then(function (refs) {
+      return Promise.all((p.referencias || []).map(function (f) { return imagenDe(kit, f, 1000, 1000, 1600); })).then(function (refs) {
         return G.api('publico.pedir', {
           items: p.items.map(function (it) {
             var op = {};
@@ -246,14 +284,15 @@
   }
 
   /**
-   * "Llenar con una propuesta" del Estudio: carga un kit de propuestas.js en una tienda en propuesta que todavía no
-   * tiene productos ni pedidos, y le hace sus pedidos de prueba. n = la tienda (como la lista el Estudio).
+   * "Llenar con una propuesta" del Estudio: carga un kit de propuestas.js (o una propuesta leída de un archivo con
+   * G.propuestas.desdeArchivo) en una tienda en propuesta que todavía no tiene productos ni pedidos, y le hace sus
+   * pedidos de prueba. n = la tienda (como la lista el Estudio).
    * op = { llamar(accion, datos) → Promise (con la sesión del Estudio), avance(texto) }.
    * La tienda mantiene su nombre, WhatsApp e Instagram; el logo solo se pone si todavía no tiene uno.
    */
   function llenarPropuesta(prop, n, op) {
     var avance = op.avance || function () { };
-    var slug = n.slug, token = '', vence = '', kit, empezo = false;
+    var slug = n.slug, token = '', vence = '', kit, hoy = '', empezo = false;
     var panel = function (accion, datos) { return G.api(accion, datos || {}, { n: slug, token: token }); };
     if (n.etapa !== 'propuesta') return Promise.reject(new Error(n.nombre + ' no está en propuesta: los pedidos de prueba solo van en tiendas en propuesta.'));
     avance('Revisando la tienda…');
@@ -266,19 +305,21 @@
       if (r.catalogo.productos.length || r.catalogo.categorias.length || r.pedidos.length) {
         throw new Error(n.nombre + ' ya tiene productos o pedidos. La propuesta solo se carga en una tienda vacía.');
       }
-      kit = prop.armar(r.hoy);
+      hoy = r.hoy;
+      kit = prop.armar(hoy);
       empezo = true;
       return llenar(kit, panel, avance, { conLogo: !r.ajustes.logo });
     }).then(function (ids) {
       return pedidosDePrueba(kit, ids, slug, panel, avance);
     }).then(function (r) {
       avance('Lista ✓');
-      return { productos: kit.productos.length, categorias: kit.categorias.length, pedidos: r.pedidos, avisos: r.avisos, token: token, vence: vence };
+      var programadas = kit.categorias.filter(function (c) { return c.desde && c.desde > hoy; }).length;
+      return { productos: kit.productos.length, categorias: kit.categorias.length, programadas: programadas, pedidos: r.pedidos, avisos: r.avisos, token: token, vence: vence };
     }).catch(function (e) {
       if (empezo) e.message += ' Lo que alcancé a cargar quedó en la tienda: revísalo en su panel antes de intentar de nuevo.';
       throw e;
     });
   }
 
-  G.demos = { lista: DEMOS, crear: crear, llenar: llenar, pedidosDePrueba: pedidosDePrueba, llenarPropuesta: llenarPropuesta, dibujoAJpg: dibujoAJpg };
+  G.demos = { lista: DEMOS, crear: crear, llenar: llenar, pedidosDePrueba: pedidosDePrueba, llenarPropuesta: llenarPropuesta, dibujoAJpg: dibujoAJpg, fotoAJpg: fotoAJpg };
 })();

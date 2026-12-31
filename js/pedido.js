@@ -52,6 +52,8 @@
     }
     html += '</div>';
 
+    // Un personalizado sin precio base: mientras se conversa no tiene monto; después, el precio sale de la propuesta.
+    var monto = function (n) { return !n && p.conversar ? (p.por_conversar ? 'A conversar' : 'En la propuesta') : G.clp(n); };
     html += '<div class="card"><h2>Tu pedido</h2><div class="t-carrito">' + p.items.map(function (it) {
       var d = it.detalle, partes = [];
       if (d) {
@@ -60,17 +62,17 @@
         if (d.a_pedido) partes.push((d.a_pedido >= it.cantidad ? 'A pedido' : d.a_pedido + ' a pedido') + ' (' + (d.plazo || '') + ')');
       }
       return '<div class="linea"><div><b>' + it.cantidad + ' × ' + esc(it.nombre) + '</b>' +
-        (partes.length ? '<div class="t-detalle">' + esc(partes.join(' · ')) + '</div>' : '') + '</div><b>' + G.clp(it.subtotal) + '</b></div>';
+        (partes.length ? '<div class="t-detalle">' + esc(partes.join(' · ')) + '</div>' : '') + '</div><b>' + monto(it.subtotal) + '</b></div>';
     }).join('') + '</div><hr class="separador">' +
       '<div class="t-detalle" style="margin-bottom:.8em">' +
       (p.entrega === 'despacho' ? '<b>Despacho</b> a ' + esc(p.direccion) + ', ' + esc(p.zona) : p.entrega === 'retiro' ? '<b>Retiro</b>' : '<b>Entrega</b>: por coordinar') +
       (p.fecha_entrega ? '<br><b>Día</b>: ' + esc(G.fechaLarga(p.fecha_entrega)) : '') + '</div>' +
-      '<div class="totales"><span>Productos</span><span>' + G.clp(p.subtotal) + '</span>' +
+      '<div class="totales"><span>Productos</span><span>' + monto(p.subtotal) + '</span>' +
       (p.despacho ? '<span>Despacho</span><span>' + G.clp(p.despacho) + '</span>' : '') +
       // Si la tienda acordó otro total (propuesta aceptada o precio cambiado), se muestra la diferencia.
       (p.total !== p.subtotal + p.despacho ? '<span>' + (p.conversar ? 'Ajuste de la propuesta' : 'Ajuste acordado') + '</span><span>' +
         (p.total > p.subtotal + p.despacho ? '+' : '−') + G.clp(Math.abs(p.total - p.subtotal - p.despacho)) + '</span>' : '') +
-      '<span class="total">' + (p.por_conversar ? 'Total estimado' : 'Total') + '</span><span class="total">' + G.clp(p.total) + '</span></div></div>';
+      '<span class="total">' + (p.por_conversar ? 'Total estimado' : 'Total') + '</span><span class="total">' + monto(p.total) + '</span></div></div>';
 
     var puedeSubir = pago.comprobante && !cancelado && p.pago !== 'Pagado' && !p.por_conversar;
     html += '<div class="card"><div class="fila-titulo"><h2>Pago</h2>' + (p.por_conversar ? '' : chipPago(p.pago)) + '</div>';

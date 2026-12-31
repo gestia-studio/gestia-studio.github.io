@@ -88,7 +88,11 @@
    * Devuelve el nombre de la familia para usarla en una vista previa.
    */
   var LETRAS = {
-    serif: { familia: "'Cormorant Garamond', Garamond, 'Times New Roman', serif", url: 'Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400' },
+    // Serif: Cardo en los textos y Cormorant Garamond en los títulos (las dos letras de un catálogo impreso).
+    serif: {
+      familia: "'Cardo', Georgia, 'Times New Roman', serif", titulos: "'Cormorant Garamond', Garamond, 'Times New Roman', serif",
+      url: 'Cardo:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@500;600;700'
+    },
     grotesca: { familia: "'Jost', 'Futura', 'Century Gothic', sans-serif", url: 'Jost:wght@300;400;500;600' },
     redonda: { familia: "'Nunito', 'Trebuchet MS', sans-serif", url: 'Nunito:wght@400;600;700;800' }
   };
@@ -114,6 +118,7 @@
     if (familia) {
       b.classList.add('letra-' + m.letra);
       document.documentElement.style.setProperty('--letra-negocio', familia);
+      document.documentElement.style.setProperty('--letra-titulos', LETRAS[m.letra].titulos || familia);
     }
   };
 

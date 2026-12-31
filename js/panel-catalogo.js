@@ -444,12 +444,12 @@
     html += '</div>';
 
     html += '<div class="card"><div class="fila-titulo"><h2>Categorías</h2><button class="btn sec chico" data-nuevo="categoria">+ Categoría</button></div>' +
-      '<p class="muted">Agrupan tus productos (ej: Temporada de verano). Si les pones fechas, solo se muestran entre esas fechas.</p>' +
+      '<p class="muted">Agrupan tus productos (ej: Temporada de verano). Si les pones fechas, solo se muestran entre esas fechas. Con pestañas (ej: Productos, Colecciones), cada una se ve por separado en tu página.</p>' +
       c.categorias.map(function (x) {
         var n = c.productos.filter(function (p) { return String(p.categoria_id) === String(x.id); }).length;
         var fechas = x.desde || x.hasta ? (x.desde ? 'Desde el ' + G.fechaLarga(x.desde) : '') + (x.desde && x.hasta ? ' hasta el ' : x.hasta ? 'Hasta el ' : '') + (x.hasta ? G.fechaLarga(x.hasta) : '') : 'Siempre visible';
         return '<button class="cat-fila" data-editar-cat="categoria:' + esc(x.id) + '"><span class="cf-txt"><b>' + esc(x.nombre) + '</b><span class="muted">' + esc(fechas) + ' · ' + n + (n === 1 ? ' producto' : ' productos') + '</span></span>' +
-          '<span class="cf-chips">' + (si(x.activa) ? '' : '<span class="chip">Oculta</span>') + '</span></button>';
+          '<span class="cf-chips">' + (x.pestana ? '<span class="chip">' + esc(x.pestana) + '</span>' : '') + (si(x.activa) ? '' : '<span class="chip">Oculta</span>') + '</span></button>';
       }).join('') + '</div>';
 
     var nombreProd = {};
@@ -515,7 +515,11 @@
         '<label class="campo"><span>Posición en la lista</span><input type="number" id="eOrden" min="0" value="' + esc(o.orden === '' || o.orden == null || Number(o.orden) === 999 ? '' : o.orden) + '" placeholder="Al final"></label>';
     } else if (tipo === 'categoria') {
       html += '<label class="campo"><span>Nombre *</span><input type="text" id="eNombre" maxlength="60" value="' + esc(o.nombre || '') + '" placeholder="Ej: Temporada de verano"></label>' +
-        '<label class="campo"><span>Descripción</span><textarea id="eDescripcion" rows="2" maxlength="300">' + esc(o.descripcion || '') + '</textarea></label>' +
+        '<label class="campo"><span>Descripción</span><textarea id="eDescripcion" rows="3" maxlength="2000">' + esc(o.descripcion || '') + '</textarea>' +
+        '<small>Si es larga, tu página muestra el primer párrafo y «Leer más».</small></label>' +
+        '<label class="campo"><span>Pestaña <small>(opcional)</small></span><input type="text" id="ePestana" maxlength="30" list="ePestanas" value="' + esc(o.pestana || '') + '" placeholder="Ej: Colecciones">' +
+        '<datalist id="ePestanas">' + cat().categorias.map(function (x) { return x.pestana; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
+        '<small>Para separar tu página en pestañas (ej: Productos, A pedido, Colecciones). Las categorías sin pestaña van en la primera. Si ninguna tiene, todo se ve junto.</small></label>' +
         '<div class="dos"><label class="campo"><span>Visible desde</span><input type="date" id="eDesde" value="' + esc(o.desde || '') + '"></label>' +
         '<label class="campo"><span>Hasta</span><input type="date" id="eHasta" value="' + esc(o.hasta || '') + '"></label></div>' +
         '<p class="muted chico" style="margin-top:-.6em">Sin fechas, se muestra siempre.</p>' +
@@ -622,7 +626,7 @@
           return G.mostrar('eError', true);
         }
       } else if (tipo === 'categoria') {
-        Object.assign(d, { nombre: $('eNombre').value, descripcion: $('eDescripcion').value, desde: $('eDesde').value, hasta: $('eHasta').value, activa: $('eActivo').checked, orden: $('eOrden').value });
+        Object.assign(d, { nombre: $('eNombre').value, descripcion: $('eDescripcion').value, pestana: $('ePestana').value, desde: $('eDesde').value, hasta: $('eHasta').value, activa: $('eActivo').checked, orden: $('eOrden').value });
       } else {
         Object.assign(d, {
           campo: $('eCampo').value, opciones: $('eOpciones').value, obligatorio: $('eObligatorio').checked, activo: $('eActivo').checked, orden: o.orden,

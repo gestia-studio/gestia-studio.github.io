@@ -24,9 +24,11 @@
         <nav id="pubNav" class="pub-nav oculto"></nav>
       </header>
       <div id="estadoCaja" class="card pub-estado"></div>
-      <!-- Plantilla Catálogo: la tienda (js/tienda.js) -->
+      <!-- Plantilla Catálogo: la tienda (js/tienda.js), con el carrito a la derecha -->
       <div id="tienda" class="oculto"></div>
-      <!-- Textos de la página: Nosotros, Cómo comprar… -->
+      <!-- Con tienda, cada texto (Nosotros, Cuidados…) se abre como página aparte (#nosotros) -->
+      <div id="paginaTexto" class="pub-pagina oculto"></div>
+      <!-- Sin tienda, los textos van al final -->
       <div id="secciones" class="pub-secciones oculto"></div>
     </section>
 
@@ -48,6 +50,8 @@
   </main>
   <footer id="pie" class="pub-pie oculto">Página hecha con <a href="./">Gestia Studio</a></footer>
   <div id="barraPedido" class="barra-pedido oculto"></div>
+  <button type="button" id="botonCarrito" class="boton-carrito oculto" aria-label="Tu pedido" aria-expanded="false"></button>
+  <div id="veloCarrito" class="velo-carrito"></div>
   <div id="modal" class="modal oculto"><div class="modal-caja"><button class="modal-cerrar" id="modalCerrar" aria-label="Cerrar">×</button><div id="modalCuerpo"></div></div></div>
 
   <script src="js/config.js"></script>

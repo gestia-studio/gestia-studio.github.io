@@ -1,9 +1,15 @@
-/* Plantilla Catálogo · la tienda de la página pública: elegir, entrega y fecha, datos y pago, listo. */
+/* Plantilla Catálogo · la tienda de la página pública: elegir, entrega y fecha, datos y pago, listo.
+   El carrito va a la derecha en computador; en el celular se abre desde la derecha con el botón de arriba (y la barra de
+   abajo lleva los botones para seguir). Si las categorías tienen pestaña, el catálogo se ve por pestañas (las elige el
+   menú de la cabecera, en publico.js). */
 (function () {
   var G = window.Gestia, $ = G.$, esc = G.esc;
   var S = null; // estado de la tienda
 
-  G.tienda = { iniciar: iniciar };
+  G.tienda = {
+    iniciar: iniciar, verPestana: verPestana, enPagina: enPagina,
+    pestanas: function () { return S ? S.pestanas.map(function (p) { return { clave: p.clave, nombre: p.nombre }; }) : []; }
+  };
 
   // ---------- arranque ----------
   function iniciar(r, slug) {
@@ -12,14 +18,60 @@
       slug: slug, m: r.negocio, cat: cat, prod: {}, lineas: [], sig: 1, paso: 'elegir',
       entrega: { tipo: cat.entregas.length === 1 ? cat.entregas[0] : '', zona: '', direccion: '' },
       fecha: '', mes: '', refs: [], comprobante: null, cliente: { nombre: '', telefono: '', instagram: '' }, comentario: '', contacto: '',
-      enviando: false, listo: null
+      enviando: false, listo: null, pestanas: [], pestana: '', abiertas: {}, enPagina: false, volver: ''
     };
     cat.productos.forEach(function (p) { S.prod[p.id] = p; });
+    S.pestanas = calcularPestanas(cat);
+    S.pestana = S.pestanas.length ? S.pestanas[0].clave : '';
     var necesitaEntrega = cat.pide_fecha || cat.entregas.length > 1 || cat.entregas.indexOf('despacho') >= 0;
     S.pasos = ['elegir'].concat(necesitaEntrega ? ['entrega'] : []).concat(['datos']);
     document.querySelector('.pub').classList.add('con-tienda');
+    $('tienda').innerHTML = '<div class="t-layout"><div class="t-principal" id="tPrincipal"></div><aside class="t-lado" id="tLado" aria-label="Tu pedido"></aside></div>';
+    $('botonCarrito').onclick = abrirCarrito;
+    $('veloCarrito').onclick = cerrarCarrito;
     G.mostrar('tienda', true);
     pintar();
+  }
+
+  // ---------- pestañas ----------
+  function claveDe(t) {
+    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pestana';
+  }
+  /** Pestañas según las categorías con productos, en su orden. Con menos de 2 no hay pestañas: todo se ve junto. */
+  function calcularPestanas(cat) {
+    var nombres = [];
+    cat.categorias.forEach(function (c) {
+      if (c.pestana && nombres.indexOf(c.pestana) < 0 && cat.productos.some(function (p) { return p.categoria_id === c.id; })) nombres.push(c.pestana);
+    });
+    if (nombres.length < 2) return [];
+    var usadas = { tienda: true };
+    return nombres.map(function (n) {
+      var base = claveDe(n), clave = base, i = 2;
+      while (usadas[clave]) clave = base + '-' + (i++);
+      usadas[clave] = true;
+      return { clave: clave, nombre: n };
+    });
+  }
+  /** Clave de la pestaña donde va una categoría: las sin pestaña (y los productos sin categoría) van en la primera. */
+  function pestanaDe(c) {
+    if (!S.pestanas.length) return '';
+    var x = c && c.pestana ? S.pestanas.filter(function (p) { return p.nombre === c.pestana; })[0] : null;
+    return (x || S.pestanas[0]).clave;
+  }
+  /** Muestra una pestaña. Cambiar de pestaña a mitad del pedido vuelve a elegir (sin perder lo escrito). */
+  function verPestana(clave) {
+    var x = S.pestanas.filter(function (p) { return p.clave === clave; })[0];
+    var nueva = x ? x.clave : S.pestanas.length ? S.pestanas[0].clave : '';
+    if (nueva !== S.pestana && (S.paso === 'entrega' || S.paso === 'datos')) { leerFormulario(); S.paso = 'elegir'; }
+    S.pestana = nueva;
+    pintar();
+  }
+  /** Se está viendo un texto (Nosotros, Cuidados…): el carrito se guarda y se abre con el botón. volver = pestaña. */
+  function enPagina(si, volver) {
+    S.enPagina = si;
+    S.volver = volver || '';
+    if (!si) cerrarCarrito();
+    pintarBarra();
   }
 
   // ---------- cálculos ----------
@@ -65,7 +117,10 @@
     S.lineas.forEach(function (l) { var p = S.prod[l.producto]; if (aPedido(p)) dias = Math.max(dias, p.encargo_dias); });
     return dias;
   }
+  /** Un monto, o «A conversar» si es un personalizado sin precio base. */
+  function monto(n, conversar) { return !n && conversar ? 'A conversar' : G.clp(n); }
   function precioTexto(p) {
+    if (p.conversar && !p.precio_desde) return 'Precio a conversar';
     var distintos = p.variantes.some(function (v) { return v.precio !== p.precio_desde; });
     return (distintos || p.conversar ? 'Desde ' : '') + G.clp(p.precio_desde);
   }
@@ -86,7 +141,8 @@
     else if (S.paso === 'entrega') html += entregaHtml();
     else if (S.paso === 'datos') html += datosHtml();
     else html += listoHtml();
-    $('tienda').innerHTML = html;
+    $('tPrincipal').innerHTML = html;
+    $('tienda').classList.toggle('sin-lado', S.paso === 'listo');
     if (S.paso === 'entrega') conectarEntrega();
     if (S.paso === 'datos') conectarDatos();
     pintarBarra();
@@ -150,23 +206,37 @@
       var ps = cat.productos.filter(function (p) { return p.categoria_id === c.id; });
       if (!ps.length) return;
       usadas[c.id] = true;
+      if (pestanaDe(c) !== S.pestana) return;
       html += '<section class="t-seccion"><div class="t-seccion-cab"><h2>' + esc(c.nombre) + '</h2>' +
         (c.hasta ? '<span class="chip marca">Hasta el ' + esc(G.fechaLarga(c.hasta)) + '</span>' : '') + '</div>' +
-        (c.descripcion ? '<p class="t-seccion-desc">' + esc(c.descripcion) + '</p>' : '') +
+        descripcionHtml(c) +
         '<div class="t-productos">' + ps.map(tarjeta).join('') + '</div></section>';
     });
     var sueltos = cat.productos.filter(function (p) { return !usadas[p.categoria_id]; });
-    if (sueltos.length) {
+    if (sueltos.length && pestanaDe(null) === S.pestana) {
       html += '<section class="t-seccion">' + (html ? '<div class="t-seccion-cab"><h2>Siempre disponibles</h2></div>' : '') +
         '<div class="t-productos">' + sueltos.map(tarjeta).join('') + '</div></section>';
     }
-    if (S.lineas.length) html += carritoHtml(true);
     return html;
   }
 
-  function carritoHtml(editable) {
+  /** Descripción de una categoría: si es larga, el primer párrafo y «Leer más». */
+  function descripcionHtml(c) {
+    var t = String(c.descripcion || '').trim();
+    if (!t) return '';
+    var partes = t.split(/\n\s*\n/);
+    if (partes.length < 2 && t.length <= 320) return '<p class="t-seccion-desc">' + esc(t) + '</p>';
+    var corta = partes.length < 2; // un solo párrafo largo: se corta, y al abrir se ve entero
+    var inicio = corta ? t.slice(0, 280).replace(/\s+\S*$/, '') + '…' : partes[0];
+    var resto = corta ? t : partes.slice(1).join('\n\n');
+    return '<div class="t-seccion-desc t-desc-larga' + (corta ? ' corta' : '') + (S.abiertas[c.id] ? ' abierta' : '') + '" data-cat="' + esc(c.id) + '">' +
+      '<p class="t-desc-inicio">' + esc(inicio) + '</p><div class="t-desc-resto">' + esc(resto) + '</div>' +
+      '<button type="button" class="boton-texto t-leer" data-leer>Leer más</button></div>';
+  }
+
+  function lineasHtml(editable) {
     var vistos = {};
-    return '<div class="card t-carrito" id="carrito"><h2>Tu pedido</h2>' + S.lineas.map(function (l) {
+    return S.lineas.map(function (l) {
       var p = S.prod[l.producto], d = detalleTexto(l);
       var nota = '';
       if (!vistos[p.id] && aPedido(p)) {
@@ -179,19 +249,70 @@
         (d ? '<div class="t-detalle">' + esc(d) + '</div>' : '') + nota +
         (editable ? '<div class="acciones-linea">' + (configurable(p) ? '<button type="button" class="boton-texto" data-editar="' + l.key + '">Cambiar</button>' : '') +
           '<button type="button" class="boton-texto" data-quitar="' + l.key + '">Quitar</button></div>' : '') +
-        '</div><b>' + G.clp(l.cantidad * precioLinea(l)) + '</b></div>';
-    }).join('') + '</div>';
+        '</div><b>' + monto(l.cantidad * precioLinea(l), p.conversar) + '</b></div>';
+    }).join('');
+  }
+
+  // ---------- el carrito (a la derecha) ----------
+  var BOLSA = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>';
+
+  function textoSeguir() { return S.paso === 'datos' ? (hayConversar() ? 'Enviar solicitud' : 'Enviar pedido') : 'Continuar'; }
+
+  function pintarLado() {
+    var el = $('tLado');
+    if (!el) return;
+    var h = '<div class="t-lado-cab"><h2>Tu pedido</h2><button type="button" class="t-lado-cerrar" data-cerrar-carrito aria-label="Cerrar">×</button></div>';
+    if (!S.lineas.length) {
+      h += '<p class="t-lado-vacio">Todavía no eliges nada.</p>';
+    } else {
+      var min = S.cat.pedido_minimo, falta = min > 0 && subtotal() < min;
+      h += '<div class="t-lado-lineas">' + lineasHtml(S.paso === 'elegir') + '</div>' + (S.paso === 'datos' ? entregaResumen() : '') + totalesHtml() +
+        (falta ? '<p class="t-detalle t-encargo">La compra mínima es ' + G.clp(min) + '.</p>' : '');
+      h += S.enPagina ? '<a class="btn ancho" href="#' + esc(S.volver) + '" data-cerrar-carrito>Volver a la tienda</a>'
+        : '<div class="t-lado-botones">' + (S.paso !== 'elegir' ? '<button type="button" class="btn sec" data-atras>Atrás</button>' : '') +
+          '<button type="button" class="btn" data-seguir' + (falta || S.enviando ? ' disabled' : '') + '>' + (S.enviando ? 'Enviando…' : textoSeguir()) + '</button></div>';
+    }
+    el.innerHTML = h;
+  }
+
+  function pintarBoton() {
+    var b = $('botonCarrito'), u = unidades();
+    b.innerHTML = BOLSA + (u ? '<span class="bc-n">' + u + '</span>' : '');
+    b.setAttribute('aria-label', 'Tu pedido' + (u ? ': ' + u + (u === 1 ? ' producto' : ' productos') : ''));
+    G.mostrar(b, S.paso !== 'listo');
+  }
+
+  function abrirCarrito() {
+    document.body.classList.add('carrito-abierto');
+    $('botonCarrito').setAttribute('aria-expanded', 'true');
+    var x = document.querySelector('.t-lado-cerrar');
+    if (x) x.focus();
+  }
+  function cerrarCarrito() {
+    if (!document.body.classList.contains('carrito-abierto')) return;
+    document.body.classList.remove('carrito-abierto');
+    $('botonCarrito').setAttribute('aria-expanded', 'false');
+  }
+  /** El botón del carrito salta un poco al agregar algo (en el celular es la única señal además del aviso). */
+  function saltar() {
+    var b = $('botonCarrito');
+    b.classList.remove('salta');
+    void b.offsetWidth;
+    b.classList.add('salta');
   }
 
   function totalesHtml() {
     var d = costoDespacho(), s = subtotal();
-    return '<div class="totales"><span>Productos</span><span>' + G.clp(s) + '</span>' +
+    return '<div class="totales"><span>Productos</span><span>' + monto(s, hayConversar()) + '</span>' +
       (S.entrega.tipo === 'despacho' ? '<span>Despacho' + (S.entrega.zona ? ' a ' + esc(S.entrega.zona) : '') + '</span><span>' + (S.entrega.zona ? G.clp(d) : '—') + '</span>' : '') +
-      '<span class="total">' + (hayConversar() ? 'Total estimado' : 'Total') + '</span><span class="total">' + G.clp(s + d) + '</span></div>';
+      '<span class="total">' + (hayConversar() ? 'Total estimado' : 'Total') + '</span><span class="total">' + monto(s + d, hayConversar()) + '</span></div>';
   }
 
-  // ---------- barra inferior ----------
+  // ---------- barra inferior (celular) y carrito ----------
   function pintarBarra() {
+    pintarLado();
+    pintarBoton();
     var b = $('barraPedido');
     var ver = S.paso !== 'listo' && S.lineas.length > 0;
     G.mostrar(b, ver);
@@ -199,9 +320,9 @@
     if (!ver) return;
     var s = subtotal(), u = unidades(), min = S.cat.pedido_minimo;
     var faltaMinimo = min > 0 && s < min;
-    var boton = S.paso === 'datos' ? (hayConversar() ? 'Enviar solicitud' : 'Enviar pedido') : 'Continuar';
+    var boton = textoSeguir();
     var nota = faltaMinimo ? 'Compra mínima ' + G.clp(min) : u + (u === 1 ? ' producto' : ' productos');
-    b.innerHTML = '<div><div class="bp-texto"><b>' + G.clp(s + costoDespacho()) + '</b>' + esc(nota) + '</div>' +
+    b.innerHTML = '<div><button type="button" class="bp-texto" data-abrir-carrito><b>' + monto(s + costoDespacho(), hayConversar()) + '</b>' + esc(nota) + ' · <u>Ver pedido</u></button>' +
       (S.paso !== 'elegir' ? '<button type="button" class="btn sec" id="bpAtras">Atrás</button>' : '') +
       '<button type="button" class="btn" id="bpSeguir"' + (faltaMinimo || S.enviando ? ' disabled' : '') + '>' + (S.enviando ? 'Enviando…' : boton) + '</button></div>';
     $('bpSeguir').onclick = seguir;
@@ -235,9 +356,18 @@
   // ---------- elegir ----------
   document.addEventListener('click', function (ev) {
     if (!S) return;
-    var t = ev.target.closest('[data-mas],[data-menos],[data-elegir],[data-ver],[data-editar],[data-quitar],[data-mes],[data-dia],[data-quitar-ref],[data-foto]');
+    var t = ev.target.closest('[data-mas],[data-menos],[data-elegir],[data-ver],[data-editar],[data-quitar],[data-mes],[data-dia],[data-quitar-ref],[data-foto],' +
+      '[data-leer],[data-seguir],[data-atras],[data-abrir-carrito],[data-cerrar-carrito]');
     if (!t) return;
-    if (t.hasAttribute('data-foto')) verFoto(Number(t.getAttribute('data-foto')));
+    if (t.hasAttribute('data-cerrar-carrito')) cerrarCarrito(); // si es un enlace, además navega
+    else if (t.hasAttribute('data-abrir-carrito')) abrirCarrito();
+    else if (t.hasAttribute('data-seguir')) { cerrarCarrito(); seguir(); }
+    else if (t.hasAttribute('data-atras')) { cerrarCarrito(); atras(); }
+    else if (t.hasAttribute('data-leer')) {
+      var caja = t.closest('.t-desc-larga');
+      S.abiertas[caja.getAttribute('data-cat')] = true;
+      caja.classList.add('abierta');
+    } else if (t.hasAttribute('data-foto')) verFoto(Number(t.getAttribute('data-foto')));
     else if (t.hasAttribute('data-ver')) configurar(t.getAttribute('data-ver'), null);
     else if (t.hasAttribute('data-mas')) cambiarSimple(t.getAttribute('data-mas'), 1);
     else if (t.hasAttribute('data-menos')) cambiarSimple(t.getAttribute('data-menos'), -1);
@@ -254,6 +384,7 @@
   });
 
   document.addEventListener('keydown', function (ev) {
+    if (S && ev.key === 'Escape' && document.body.classList.contains('carrito-abierto')) cerrarCarrito();
     if (S && (ev.key === 'Enter' || ev.key === ' ') && ev.target.hasAttribute && ev.target.hasAttribute('data-ver')) {
       ev.preventDefault();
       configurar(ev.target.getAttribute('data-ver'), null);
@@ -278,10 +409,12 @@
     if (nuevo <= 0) S.lineas = S.lineas.filter(function (x) { return x !== l; });
     else l.cantidad = nuevo;
     pintar();
+    if (delta > 0) saltar();
   }
 
   /** Ventana para elegir opciones (y describir, si es personalizado). linea = la que se está cambiando. */
   function configurar(id, linea) {
+    cerrarCarrito();
     var p = S.prod[id];
     var ops = opcionesDe(p);
     var simple = !configurable(p);
@@ -348,7 +481,8 @@
     }
     function total() {
       var x = leer();
-      $('cTotal').textContent = (p.conversar ? 'desde ' : '') + G.clp(x.cantidad * precioLinea({ producto: id, variante: x.variante, opciones: x.opciones }));
+      var n = x.cantidad * precioLinea({ producto: id, variante: x.variante, opciones: x.opciones });
+      $('cTotal').textContent = p.conversar ? (n ? 'desde ' + G.clp(n) : 'precio a conversar') : G.clp(n);
     }
     f.addEventListener('input', total);
     f.addEventListener('change', total);
@@ -369,6 +503,7 @@
       else S.lineas.push(Object.assign({ key: simple ? 's' + id : 'l' + (S.sig++), producto: id }, x));
       G.modal.cerrar();
       pintar();
+      if (!linea) saltar();
       G.toast(linea ? 'Listo ✓' : 'Agregado a tu pedido ✓');
     };
   }
@@ -489,8 +624,8 @@
         '<label class="btn sec chico subir" id="btnRefs">Subir fotos<input type="file" id="dRefs" accept="image/*" multiple></label></div>';
     }
 
-    html += carritoHtml(false).replace('<h2>Tu pedido</h2>', '<h2>Resumen</h2>').replace(/<\/div>$/, '') +
-      '<hr class="separador">' + entregaResumen() + totalesHtml() + '</div>';
+    // En el celular el resumen va aquí, antes de enviar; en computador ya está en el carrito de la derecha.
+    html += '<div class="card t-carrito t-solo-movil"><h2>Resumen</h2>' + lineasHtml(false) + '<hr class="separador">' + entregaResumen() + totalesHtml() + '</div>';
 
     if (hayConversar()) {
       html += '<div class="card"><h2>Pago</h2><p>No pagas todavía. Te escribiremos para conversar tu diseño y, cuando estés de acuerdo con la propuesta, te enviamos el enlace para pagar.</p></div>';
@@ -620,7 +755,7 @@
     });
     var entrega = p.entrega === 'despacho' ? 'Despacho a ' + p.zona : p.entrega === 'retiro' ? 'Retiro' : 'Por coordinar';
     return '¡Hola ' + (S.m.nombre || '') + '! Acabo de ' + (p.conversar ? 'enviarte la solicitud ' : 'hacer el pedido ') + p.id + ' 🛍️\n' + lineas.join('\n') +
-      '\n' + (p.conversar ? 'Total estimado: ' : 'Total: ') + G.clp(p.total) + '\nEntrega: ' + entrega + (p.fecha_entrega ? ' · ' + G.fechaLarga(p.fecha_entrega) : '') +
+      '\n' + (p.conversar ? 'Total estimado: ' : 'Total: ') + (p.conversar && !p.total ? 'a conversar' : G.clp(p.total)) + '\nEntrega: ' + entrega + (p.fecha_entrega ? ' · ' + G.fechaLarga(p.fecha_entrega) : '') +
       '\nMi pedido: ' + url;
   }
 

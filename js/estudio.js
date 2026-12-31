@@ -416,26 +416,58 @@
     };
   }
 
-  /** Carga una propuesta de propuestas.js (estilo, textos, productos con dibujos y pedidos de prueba) en una tienda en propuesta vacía. */
+  /**
+   * Carga una propuesta (estilo, textos, productos y pedidos de prueba) en una tienda en propuesta vacía: una de
+   * propuestas.js o una que viene en un archivo del computador (para clientes cuyo contenido no va en el código).
+   */
   function llenarConPropuesta(n) {
     var lista = G.propuestas.lista;
+    var deArchivo = null;
     G.modal.abrir(
       '<h2>Llenar ' + esc(n.nombre) + ' con una propuesta</h2>' +
       '<p class="muted">Para la primera reunión: la tienda queda armada con contenido de muestra y algunos pedidos de prueba, y después la ajustan juntos con sus fotos, textos y precios. Solo funciona si ' + esc(n.nombre) + ' todavía no tiene productos ni pedidos.</p>' +
       '<form id="formPropuesta"><div class="demos-lista copiar-lista">' + lista.map(function (p, i) {
         return '<label class="copiar-op"><input type="radio" name="propuesta" value="' + esc(p.clave) + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + esc(p.nombre) + '</b>' +
           (p.para ? '<small class="muted">Pensada para ' + esc(p.para) + '</small>' : '') + '<small class="muted">' + esc(p.resumen) + '</small></span></label>';
-      }).join('') + '</div>' +
+      }).join('') +
+      '<label class="copiar-op"><input type="radio" name="propuesta" value="archivo"><span><b>Desde un archivo de mi computador…</b>' +
+      '<small class="muted">Para un cliente cuyas fotos, precios y textos no deben quedar en el código de Gestia, que es público. El archivo (.json) se arma con herramientas/empaquetar-propuesta.js y se lee aquí, en tu navegador.</small></span></label>' +
+      '</div>' +
+      '<div id="pArchivoCaja" class="oculto"><label class="campo"><span>Archivo de la propuesta (.json)</span><input type="file" id="pArchivo" accept=".json,application/json"></label>' +
+      '<p id="pArchivoInfo" class="muted chico"></p></div>' +
       '<p class="muted chico">' + esc(n.nombre) + ' mantiene su nombre, WhatsApp e Instagram (y su logo, si ya tiene uno). Cambian el estilo, los colores, los textos y la portada. Los pedidos de prueba se borran con «Borrar pedidos de prueba» o al lanzarla como oficial.</p>' +
       '<p id="pAvance" class="muted centro oculto"></p>' +
-      '<div id="pError" class="alerta error oculto"></div>' +
+      '<div id="pError" class="alerta error oculto" style="white-space:pre-line"></div>' +
       '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn sec" id="pVolver">Volver</button><button class="btn" id="pLlenar">Llenar</button></div></form>', true);
     $('pVolver').onclick = function () { abrirDetalle(n.slug); };
+    var error = function (texto) { $('pError').textContent = texto; G.mostrar('pError', true); };
+    Array.prototype.forEach.call(document.querySelectorAll('input[name=propuesta]'), function (r) {
+      r.onchange = function () { G.mostrar('pArchivoCaja', r.value === 'archivo' && r.checked); G.mostrar('pError', false); };
+    });
+    $('pArchivo').onchange = function () {
+      var f = this.files && this.files[0], max = G.propuestas.archivo.maxMB;
+      deArchivo = null;
+      G.mostrar('pError', false);
+      $('pArchivoInfo').textContent = '';
+      if (!f) return;
+      if (f.size > max * 1024 * 1024) return error('El archivo pesa ' + Math.round(f.size / 1048576) + ' MB y el máximo es ' + max + ' MB.');
+      $('pArchivoInfo').textContent = 'Leyendo ' + f.name + '…';
+      var fr = new FileReader();
+      fr.onload = function () {
+        try { deArchivo = G.propuestas.desdeArchivo(String(fr.result)); } catch (e) { $('pArchivoInfo').textContent = ''; return error(e.message); }
+        var c = deArchivo.cuenta;
+        $('pArchivoInfo').innerHTML = '✓ <b>' + esc(deArchivo.nombre) + '</b>' + (deArchivo.para ? ' · pensada para ' + esc(deArchivo.para) : '') + '<br>' +
+          c.productos + ' productos en ' + c.categorias + ' categorías · ' + c.fotos + ' fotos · ' + c.pedidos + (c.pedidos === 1 ? ' pedido de prueba' : ' pedidos de prueba') +
+          (deArchivo.resumen ? '<br>' + esc(deArchivo.resumen) : '');
+      };
+      fr.onerror = function () { $('pArchivoInfo').textContent = ''; error('No pude leer el archivo.'); };
+      fr.readAsText(f);
+    };
     $('formPropuesta').onsubmit = function (ev) {
       ev.preventDefault();
       var r = document.querySelector('input[name=propuesta]:checked');
-      var prop = lista.filter(function (p) { return r && p.clave === r.value; })[0];
-      if (!prop) return;
+      var prop = r && r.value === 'archivo' ? deArchivo : lista.filter(function (p) { return r && p.clave === r.value; })[0];
+      if (!prop) return r && r.value === 'archivo' ? error('Elige el archivo de la propuesta.') : null;
       G.mostrar('pError', false);
       G.mostrar('pAvance', true);
       $('pVolver').disabled = true;
@@ -446,7 +478,7 @@
         G.modal.abrir('<div class="centro" style="font-size:2.2rem">✓</div><h2 class="centro">Propuesta lista</h2>' +
           '<p class="centro">' + esc(n.nombre) + ' ahora tiene ' + res.productos + ' productos en ' + res.categorias + ' categorías y ' + res.pedidos.length + (res.pedidos.length === 1 ? ' pedido de prueba.' : ' pedidos de prueba.') + '</p>' +
           (res.avisos.length ? '<div class="alerta aviso">' + res.avisos.map(esc).join('<br>') + '</div>' : '') +
-          '<p class="muted centro">Las temporadas que todavía no empiezan quedan programadas: se ven en su panel y aparecen solas en la página.</p>' +
+          (res.programadas ? '<p class="muted centro">Las temporadas que todavía no empiezan quedan programadas: se ven en su panel y aparecen solas en la página.</p>' : '') +
           '<div class="acciones" style="justify-content:center"><a class="btn sec" target="_blank" rel="noopener" href="' + esc(G.urlPublica(n.slug)) + '">Ver página ↗</a>' +
           '<a class="btn sec" target="_blank" rel="noopener" href="' + esc(G.urlPanel(n.slug)) + '">Ver su panel ↗</a><button class="btn" id="pFicha">Volver a la ficha</button></div>', true);
         $('pFicha').onclick = function () { abrirDetalle(n.slug); };
@@ -455,8 +487,7 @@
         $('pVolver').disabled = false;
         G.mostrar('pAvance', false);
         if (e.codigo === 'sesion') return manejar(e);
-        $('pError').textContent = e.message;
-        G.mostrar('pError', true);
+        error(e.message);
       });
     };
   }

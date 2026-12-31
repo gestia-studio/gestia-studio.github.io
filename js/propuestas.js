@@ -145,5 +145,167 @@
     }
   ];
 
-  G.propuestas = { lista: PROPUESTAS, fechas: { sumarDias: sumarDias, diaSemana: diaSemana, temporada: temporada, diaDeLaMadre: diaDeLaMadre, entrega: entrega } };
+  // ---------- propuestas desde un archivo ----------
+  /* Para clientes cuyo contenido (fotos, precios, textos) no debe quedar en este código, que es público: la propuesta
+     viaja en un archivo .json que se elige en el Estudio y se lee en el navegador. Se arma con
+     herramientas/empaquetar-propuesta.js. Es un kit como los de arriba, pero sin armar(hoy):
+     { formato: 'gestia-propuesta', version: 1, titulo, para, resumen, color_principal, color_fondo, logo, portada,
+       ajustes, categorias, productos, opciones, pedidos, imagenes: { 'nombre.jpg': 'data:image/jpeg;base64,…' } }
+     logo, portada, productos[].fotos y pedidos[].referencias nombran imágenes de "imagenes". La fecha de un pedido
+     puede ser 'AAAA-MM-DD' o '+N' (N días desde el día en que se carga, saltando los días cerrados). */
+  var ARCHIVO = { formato: 'gestia-propuesta', version: 1, maxMB: 60, maxCategorias: 40, maxProductos: 300, maxImagenes: 1000, maxFotos: 6, maxReferencias: 4, maxPedidos: 30 };
+  var CAMPOS_PRODUCTO = ['ref', 'cat', 'nombre', 'descripcion', 'precio', 'unidad', 'stock', 'minimo', 'capacidad', 'personalizable', 'conversar',
+    'variante_nombre', 'variantes', 'encargo_dias', 'fotos'];
+  var FECHA = /^\d{4}-\d{2}-\d{2}$/, RELATIVA = /^\+\d{1,3}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
+  var IMAGEN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+={0,2}$/;
+
+  var esObjeto = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
+  var hayTexto = function (x) { return typeof x === 'string' && x.trim() !== ''; };
+  var tiene = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+
+  /** Problemas de una propuesta leída de un archivo (lista vacía = se puede cargar). */
+  function validarArchivo(k) {
+    if (!esObjeto(k)) return ['El archivo no trae una propuesta.'];
+    if (k.formato !== ARCHIVO.formato) return ['Este archivo no es una propuesta de Gestia Studio (le falta "formato": "gestia-propuesta").'];
+    if (k.imagenes == null && (k.logo || k.portada || (Array.isArray(k.productos) && k.productos.some(function (p) { return p && Array.isArray(p.fotos) && p.fotos.length; })))) {
+      return ['El archivo no trae sus fotos: parece el kit sin empaquetar. Ármalo con node herramientas/empaquetar-propuesta.js <kit.json> y elige el archivo -propuesta.json que queda.'];
+    }
+    var err = [];
+    var lista = function (x) { return Array.isArray(x) ? x : []; };
+    if (k.version !== ARCHIVO.version) err.push('La propuesta es de la versión ' + k.version + ' y el Estudio lee la versión ' + ARCHIVO.version + '.');
+    if (!hayTexto(k.titulo)) err.push('Falta el título de la propuesta ("titulo").');
+    if (!esObjeto(k.ajustes)) err.push('Faltan los ajustes de la tienda ("ajustes").');
+    ['color_principal', 'color_fondo'].forEach(function (c) {
+      if (k[c] != null && !COLOR.test(String(k[c]))) err.push('El color ' + c + ' debe ser como #2b2b2b.');
+    });
+
+    var imgs = esObjeto(k.imagenes) ? k.imagenes : {};
+    var nombres = Object.keys(imgs);
+    if (nombres.length > ARCHIVO.maxImagenes) err.push('Son demasiadas imágenes (máximo ' + ARCHIVO.maxImagenes + ').');
+    nombres.forEach(function (nom) {
+      if (typeof imgs[nom] !== 'string' || !IMAGEN.test(imgs[nom])) err.push('La imagen «' + nom + '» no es una foto JPG, PNG o WebP.');
+    });
+    var foto = function (nom, donde) {
+      if (!hayTexto(nom) || !tiene(imgs, nom)) err.push(donde + ': no está la foto «' + nom + '» en el archivo.');
+    };
+    if (k.logo != null && k.logo !== '') foto(k.logo, 'Logo');
+    if (k.portada != null && k.portada !== '') foto(k.portada, 'Portada');
+
+    var cats = {};
+    var categorias = lista(k.categorias);
+    if (!categorias.length) err.push('La propuesta no trae categorías.');
+    if (categorias.length > ARCHIVO.maxCategorias) err.push('Son demasiadas categorías (máximo ' + ARCHIVO.maxCategorias + ').');
+    categorias.forEach(function (c, i) {
+      var donde = 'Categoría ' + (i + 1);
+      if (!esObjeto(c) || !hayTexto(c.nombre)) return err.push(donde + ': le falta el nombre.');
+      if (!hayTexto(c.ref)) err.push('Categoría ' + c.nombre + ': le falta "ref" (el nombre corto con que la nombran los productos).');
+      else if (tiene(cats, c.ref)) err.push('Hay dos categorías con ref «' + c.ref + '».');
+      else cats[c.ref] = true;
+      ['desde', 'hasta'].forEach(function (f) {
+        if (c[f] && !FECHA.test(String(c[f]))) err.push('Categoría ' + c.nombre + ': «' + f + '» debe ser una fecha AAAA-MM-DD.');
+      });
+      if (c.descripcion != null && (typeof c.descripcion !== 'string' || c.descripcion.length > 2000)) err.push('Categoría ' + c.nombre + ': la descripción debe ser un texto de hasta 2000 letras.');
+      if (c.pestana != null && (typeof c.pestana !== 'string' || c.pestana.length > 30)) err.push('Categoría ' + c.nombre + ': la pestaña debe ser un texto de hasta 30 letras.');
+    });
+
+    var prods = {};
+    var productos = lista(k.productos);
+    if (!productos.length) err.push('La propuesta no trae productos.');
+    if (productos.length > ARCHIVO.maxProductos) err.push('Son demasiados productos (máximo ' + ARCHIVO.maxProductos + ').');
+    productos.forEach(function (p, i) {
+      if (!esObjeto(p) || !hayTexto(p.nombre)) return err.push('Producto ' + (i + 1) + ': le falta el nombre.');
+      var donde = p.nombre, ref = p.ref || p.nombre;
+      if (tiene(prods, ref)) err.push('Hay dos productos con ref «' + ref + '».');
+      prods[ref] = true;
+      if (!tiene(cats, p.cat)) err.push(donde + ': su categoría «' + p.cat + '» no está entre las categorías.');
+      if (!hayTexto(p.variantes) && !(typeof p.precio === 'number' && p.precio >= 0)) err.push(donde + ': le falta el precio (o sus variantes).');
+      if (p.fotos != null && !Array.isArray(p.fotos)) err.push(donde + ': "fotos" debe ser una lista.');
+      var fotos = lista(p.fotos);
+      if (fotos.length > ARCHIVO.maxFotos) err.push(donde + ': tiene ' + fotos.length + ' fotos (máximo ' + ARCHIVO.maxFotos + ').');
+      fotos.forEach(function (f) { foto(f, donde); });
+    });
+
+    var campos = {};
+    lista(k.opciones).forEach(function (o, i) {
+      if (!esObjeto(o) || !hayTexto(o.campo) || !hayTexto(o.opciones)) return err.push('Opción ' + (i + 1) + ': le falta el campo o sus alternativas.');
+      campos[o.campo] = true;
+      if (!lista(o.productos).length) err.push('Opción ' + o.campo + ': no dice a qué productos se aplica.');
+      lista(o.productos).forEach(function (r) { if (!tiene(prods, r)) err.push('Opción ' + o.campo + ': no hay un producto con ref «' + r + '».'); });
+    });
+
+    var pedidos = lista(k.pedidos);
+    if (pedidos.length > ARCHIVO.maxPedidos) err.push('Son demasiados pedidos de prueba (máximo ' + ARCHIVO.maxPedidos + ').');
+    pedidos.forEach(function (p, i) {
+      var donde = 'Pedido de prueba ' + (i + 1);
+      if (!esObjeto(p) || !esObjeto(p.cliente) || !hayTexto(p.cliente.nombre)) return err.push(donde + ': le falta el nombre del cliente.');
+      if (!lista(p.items).length) err.push(donde + ': no tiene productos.');
+      lista(p.items).forEach(function (it) {
+        if (!esObjeto(it) || !tiene(prods, it.producto)) return err.push(donde + ': no hay un producto con ref «' + (it && it.producto) + '».');
+        if (!(it.cantidad >= 1 && Math.floor(it.cantidad) === it.cantidad)) err.push(donde + ': la cantidad de ' + it.producto + ' debe ser un número entero.');
+        Object.keys(esObjeto(it.opciones) ? it.opciones : {}).forEach(function (c) { if (!tiene(campos, c)) err.push(donde + ': no hay una opción «' + c + '».'); });
+      });
+      if (p.fecha && !FECHA.test(String(p.fecha)) && !RELATIVA.test(String(p.fecha))) err.push(donde + ': la fecha debe ser AAAA-MM-DD o +N (días desde hoy).');
+      var refs = lista(p.referencias);
+      if (refs.length > ARCHIVO.maxReferencias) err.push(donde + ': máximo ' + ARCHIVO.maxReferencias + ' fotos de referencia.');
+      refs.forEach(function (f) { foto(f, donde); });
+    });
+    return err;
+  }
+
+  /**
+   * Convierte el texto (o el objeto ya leído) de un archivo de propuesta en una propuesta como las de PROPUESTAS, lista
+   * para G.demos.llenarPropuesta. Si tiene problemas, lanza un Error que los lista (e.problemas).
+   */
+  function desdeArchivo(entrada) {
+    var k = entrada;
+    if (typeof entrada === 'string') {
+      try { k = JSON.parse(entrada); } catch (e) { throw new Error('El archivo no es un JSON válido (' + e.message + ').'); }
+    }
+    var problemas = validarArchivo(k);
+    if (problemas.length) {
+      var vistos = problemas.slice(0, 12);
+      var e = new Error('La propuesta tiene ' + (problemas.length === 1 ? 'un problema' : problemas.length + ' problemas') + ':\n• ' + vistos.join('\n• ') +
+        (problemas.length > vistos.length ? '\n• … y ' + (problemas.length - vistos.length) + ' más.' : ''));
+      e.problemas = problemas;
+      throw e;
+    }
+    var imagenes = k.imagenes || {};
+    var usadas = {};
+    [k.logo, k.portada].forEach(function (f) { if (f) usadas[f] = true; });
+    k.productos.forEach(function (p) { (p.fotos || []).forEach(function (f) { usadas[f] = true; }); });
+    (k.pedidos || []).forEach(function (p) { (p.referencias || []).forEach(function (f) { usadas[f] = true; }); });
+    return {
+      clave: 'archivo', archivo: true,
+      nombre: k.titulo, para: k.para || '', resumen: k.resumen || '',
+      cuenta: { categorias: k.categorias.length, productos: k.productos.length, opciones: (k.opciones || []).length, pedidos: (k.pedidos || []).length, fotos: Object.keys(usadas).length },
+      armar: function (hoy) {
+        // Copia sin las imágenes (son grandes y no cambian) y solo con lo que el kit usa.
+        var c = JSON.parse(JSON.stringify(k, function (clave, v) { return clave === 'imagenes' ? undefined : v; }));
+        var ajustes = {};
+        Object.keys(c.ajustes).forEach(function (a) { if (!/_id$/.test(a)) ajustes[a] = c.ajustes[a]; });
+        var cerrados = Array.isArray(ajustes.dias_cerrados) ? ajustes.dias_cerrados.filter(function (d) { return typeof d === 'number'; }) : [];
+        return {
+          color_principal: c.color_principal, color_fondo: c.color_fondo, logo: c.logo || '', portada: c.portada || '',
+          ajustes: ajustes,
+          categorias: c.categorias.map(function (x) { return { ref: x.ref, nombre: x.nombre, descripcion: x.descripcion || '', desde: x.desde || '', hasta: x.hasta || '', pestana: x.pestana || '' }; }),
+          productos: c.productos.map(function (p) {
+            var d = {};
+            CAMPOS_PRODUCTO.forEach(function (x) { if (p[x] !== undefined && p[x] !== null) d[x] = p[x]; });
+            return d;
+          }),
+          opciones: (c.opciones || []).map(function (o) { return { campo: o.campo, opciones: o.opciones, obligatorio: !!o.obligatorio, productos: o.productos }; }),
+          pedidos: (c.pedidos || []).map(function (p) {
+            if (RELATIVA.test(String(p.fecha || ''))) p.fecha = entrega(hoy, Number(String(p.fecha).slice(1)), cerrados);
+            return p;
+          }),
+          imagenes: imagenes
+        };
+      }
+    };
+  }
+
+  G.propuestas = {
+    lista: PROPUESTAS, archivo: ARCHIVO, validarArchivo: validarArchivo, desdeArchivo: desdeArchivo,
+    fechas: { sumarDias: sumarDias, diaSemana: diaSemana, temporada: temporada, diaDeLaMadre: diaDeLaMadre, entrega: entrega }
+  };
 })();

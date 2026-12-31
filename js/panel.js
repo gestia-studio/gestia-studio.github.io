@@ -177,6 +177,7 @@
     vp.style.color = G.colorTexto(f);
     vp.className = 'vista-previa vp-' + elegido.estilo;
     vp.style.fontFamily = G.cargarLetra(elegido.letra) || '';
+    vp.style.setProperty('--letra-titulos', (G.LETRAS[elegido.letra] || {}).titulos || 'inherit');
     $('vpNombre').textContent = $('ajNombre').value || 'Tu negocio';
     var logo = D.ajustes.logo;
     $('vpLogo').innerHTML = logo ? '<img src="' + esc(logo) + '" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover">' : esc(G.inicial($('ajNombre').value));
@@ -205,7 +206,7 @@
     });
     $('ajLetras').innerHTML = LETRAS.map(function (l) {
       return '<label class="pill letra-op"><input type="radio" name="ajLetra" value="' + l[0] + '"' + (l[0] === a.letra ? ' checked' : '') + '>' +
-        '<span style="font-family:' + esc(G.cargarLetra(l[0]) || 'inherit') + '">' + l[1] + '</span></label>';
+        '<span style="font-family:' + esc(G.cargarLetra(l[0]) && ((G.LETRAS[l[0]] || {}).titulos || G.LETRAS[l[0]].familia) || 'inherit') + '">' + l[1] + '</span></label>';
     }).join('');
     $('ajLetras').querySelectorAll('input').forEach(function (r) { r.onchange = function () { elegido.letra = r.value; pintarVistaPrevia(); }; });
     pintarPortada();
