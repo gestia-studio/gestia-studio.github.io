@@ -397,8 +397,11 @@ body.letra-serif { font-size: 17px; }
 .estilo-editorial .t-seccion-cab { justify-content: center; text-align: center; flex-direction: column; gap: .4em; }
 .estilo-editorial .t-seccion-cab h2 { text-transform: uppercase; letter-spacing: .24em; font-size: .9rem; font-weight: 500; color: var(--texto-negocio, var(--tinta)); }
 .estilo-editorial .t-seccion-desc { text-align: center; font-style: italic; max-width: 520px; margin: .4em auto 0; }
-.estilo-editorial .t-productos { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 34px 22px; margin-top: 20px; }
-@media (max-width: 520px) { .estilo-editorial .t-productos { grid-template-columns: 1fr 1fr; gap: 26px 12px; } }
+/* Editorial: 3 por fila (2 en pantallas angostas) y las filas incompletas centradas, como un catálogo impreso. */
+.estilo-editorial .t-productos { --col: 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 34px var(--col); margin-top: 20px; }
+.estilo-editorial .t-productos > * { flex: 0 0 calc((100% - 2 * var(--col)) / 3); min-width: 0; }
+@media (max-width: 760px) { .estilo-editorial .t-productos > * { flex-basis: calc((100% - var(--col)) / 2); } }
+@media (max-width: 520px) { .estilo-editorial .t-productos { --col: 12px; row-gap: 26px; } }
 .estilo-editorial .t-prod { background: transparent; color: var(--texto-negocio, var(--tinta)); border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
 .estilo-editorial .t-prod.elegido { box-shadow: none; }
 .estilo-editorial .t-prod.elegido .t-foto { outline: 2px solid var(--principal); outline-offset: 3px; }
